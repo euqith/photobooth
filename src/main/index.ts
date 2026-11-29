@@ -3,7 +3,7 @@ import path from 'path';
 import { startServer } from '../server/index';
 
 let mainWindow: BrowserWindow | null = null;
-const isDev = process.env.NODE_ENV !== 'production';
+const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
 
 // Epic 10.2: Hardware GPU Acceleration flags for smooth 60fps video & Live View on i5 Gen 6
 app.commandLine.appendSwitch('enable-gpu-rasterization');

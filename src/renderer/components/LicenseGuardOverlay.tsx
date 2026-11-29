@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, KeyRound, AlertTriangle, CheckCircle2, RefreshCw, LogIn } from 'lucide-react';
+import { Lock, KeyRound, AlertTriangle, RefreshCw } from 'lucide-react';
 import { PhotoEzLogo } from './PhotoEzLogo';
 
 interface LicenseGuardOverlayProps {
@@ -25,6 +25,17 @@ export const LicenseGuardOverlay: React.FC<LicenseGuardOverlayProps> = ({
   const [key, setKey] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tapCount, setTapCount] = useState(0);
+
+  const handleHiddenTap = () => {
+    setTapCount((prev) => {
+      if (prev + 1 >= 5) {
+        onOpenPortal();
+        return 0;
+      }
+      return prev + 1;
+    });
+  };
 
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +52,7 @@ export const LicenseGuardOverlay: React.FC<LicenseGuardOverlayProps> = ({
       if (data.success) {
         onActivated();
       } else {
-        setError(data.error || 'Aktivasi gagal');
+        setError(data.error || 'Aktivasi gagal. Periksa kembali License Key Anda.');
       }
     } catch (err: any) {
       setError(err.message);
@@ -52,23 +63,29 @@ export const LicenseGuardOverlay: React.FC<LicenseGuardOverlayProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] bg-[#0D0E12] flex items-center justify-center p-6 select-none">
+      {/* Hidden 5x Top-Left Tap for Technician / Admin */}
+      <div
+        className="absolute top-0 left-0 w-24 h-24 z-50 opacity-0 cursor-pointer"
+        onClick={handleHiddenTap}
+      />
+
       <div className="max-w-md w-full bg-[#161820] border border-white/10 rounded-3xl p-8 text-center shadow-2xl space-y-6">
         <div className="flex justify-center">
           <PhotoEzLogo variant="light" size="md" />
         </div>
 
-        <div className="w-16 h-16 rounded-2xl bg-rose-500/15 text-rose-400 border border-rose-500/25 flex items-center justify-center mx-auto">
+        <div className="w-16 h-16 rounded-2xl bg-[#22B573]/15 text-[#22B573] border border-[#22B573]/25 flex items-center justify-center mx-auto">
           <Lock className="w-8 h-8" />
         </div>
 
         <div className="space-y-2">
-          <h2 className="text-xl font-black text-white">Sistem Kiosk Terkunci</h2>
+          <h2 className="text-xl font-black text-white">Aktivasi Lisensi PhotoEZ</h2>
           <p className="text-xs text-gray-400 leading-relaxed">
             {reason ||
-              'Masa berlangganan software PhotoEZ telah berakhir atau ditangguhkan oleh Administrator.'}
+              'Masukkan License Key yang Anda dapatkan dari Owner untuk mengaktifkan aplikasi Photobooth pada perangkat ini.'}
           </p>
           <p className="text-[11px] font-mono text-gray-500">
-            Machine ID: {machineFingerprint}
+            Machine ID: {machineFingerprint || 'MENGHITUNG...'}
           </p>
         </div>
 
@@ -81,7 +98,7 @@ export const LicenseGuardOverlay: React.FC<LicenseGuardOverlayProps> = ({
 
         <form onSubmit={handleActivate} className="space-y-3 text-left">
           <label className="block text-xs font-bold text-gray-300">
-            Masukkan License Key Aktif
+            License Key dari Owner
           </label>
           <div className="flex gap-2">
             <input
@@ -89,6 +106,7 @@ export const LicenseGuardOverlay: React.FC<LicenseGuardOverlayProps> = ({
               placeholder="PEZ-LIC-XXXX-YYYY-ZZZZ"
               value={key}
               onChange={(e) => setKey(e.target.value)}
+              autoFocus
               className="flex-1 px-3.5 py-2.5 bg-[#0D0E12] border border-white/15 rounded-xl text-xs font-mono uppercase text-white focus:outline-none focus:border-[#22B573]"
             />
             <button
@@ -102,16 +120,9 @@ export const LicenseGuardOverlay: React.FC<LicenseGuardOverlayProps> = ({
           </div>
         </form>
 
-        <div className="pt-2 border-t border-white/10">
-          <button
-            type="button"
-            onClick={onOpenPortal}
-            className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <LogIn className="w-3.5 h-3.5 text-[#22B573]" />
-            <span>Buka Portal Login / Admin PhotoEZ</span>
-          </button>
-        </div>
+        <p className="text-[11px] text-gray-500 pt-2">
+          Belum punya License Key? Daftar &amp; berlangganan melalui portal web PhotoEZ.
+        </p>
       </div>
     </div>
   );

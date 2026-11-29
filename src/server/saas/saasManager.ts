@@ -76,15 +76,6 @@ export class SaasManager {
     } else {
       this.seedLocalDefaultsIfEmpty();
     }
-
-    // Ensure local kiosk has an initial demo pairing if running on local Kiosk PC without license.json
-    if (!fs.existsSync(this.localLicensePath) && !process.env.CLOUD_MODE) {
-      try {
-        await this.activateLocalLicense('PEZ-LIC-DEMO-2026-0001', os.hostname());
-      } catch {
-        // ignore if demo key already bound or not seeded
-      }
-    }
   }
 
   public async ready() {
