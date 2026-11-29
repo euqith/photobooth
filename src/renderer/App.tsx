@@ -95,6 +95,11 @@ export const App: React.FC = () => {
       }
     });
 
+    s.on('templates:updated', (updated: TemplateMetadata[]) => {
+      console.log('[Kiosk] Received updated templates list:', updated.length);
+      setTemplates(updated);
+    });
+
     // Fetch templates catalog
     fetch(`${serverUrl}/api/templates`)
       .then((res) => res.json())

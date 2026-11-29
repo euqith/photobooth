@@ -171,9 +171,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [templates, setTemplates] = useState<TemplateMetadata[]>([]);
   const [isUploadingTemplate, setIsUploadingTemplate] = useState(false);
   const [templateFile, setTemplateFile] = useState<File | null>(null);
+  const [templateFilePreview, setTemplateFilePreview] = useState<string | null>(null);
   const [templateTitle, setTemplateTitle] = useState('');
   const [templatePoseCount, setTemplatePoseCount] = useState(3);
   const [templateUploadMessage, setTemplateUploadMessage] = useState<string | null>(null);
+  const [templateFilter, setTemplateFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
   // Transactions State
   const [transactions, setTransactions] = useState<QrisTransaction[]>([]);
@@ -256,10 +258,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const fetchTemplates = () => {
-    fetch(getApiUrl('/api/templates'))
+    fetch(getApiUrl('/api/templates?all=true'))
       .then((res) => res.json())
       .then((data) => {
-        if (data.templates) {
+        if (Array.isArray(data)) {
+          setTemplates(data);
+        } else if (data && data.templates && Array.isArray(data.templates)) {
           setTemplates(data.templates);
         }
       })
@@ -513,46 +517,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setIsUploadingTemplate(true);
     setTemplateUploadMessage(null);
 
-    const formData = new FormData();
-    formData.append('template', templateFile);
-    formData.append('title', templateTitle || templateFile.name.replace(/\.[^/.]+$/, ''));
-    formData.append('poseCount', String(templatePoseCount));
-
     try {
-      const res = await fetch(getApiUrl('/api/admin/templates/upload'), {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (data.success) {
-        setTemplateUploadMessage(`Template "${data.template.title}" berhasil diunggah & diproses!`);
-        setTemplateFile(null);
-        setTemplateTitle('');
-        fetchTemplates();
-      } else {
-        alert(data.error || 'Gagal memproses template.');
-      }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const imageBase64 = reader.result as string;
+          const res = await fetch(getApiUrl('/api/admin/templates/upload'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: templateTitle || templateFile.name.replace(/\.[^/.]+$/, ''),
+              imageBase64,
+              poseCount: templatePoseCount,
+            }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            setTemplateUploadMessage(`Template "${data.template.title}" berhasil diunggah & diproses!`);
+            setTemplateFile(null);
+            setTemplateFilePreview(null);
+            setTemplateTitle('');
+            fetchTemplates();
+          } else {
+            alert(data.error || 'Gagal memproses template.');
+          }
+        } catch (err: any) {
+          alert('Gagal mengunggah template: ' + err.message);
+        } finally {
+          setIsUploadingTemplate(false);
+        }
+      };
+      reader.readAsDataURL(templateFile);
     } catch (err: any) {
-      alert('Gagal mengunggah template: ' + err.message);
-    } finally {
+      alert('Gagal membaca file template: ' + err.message);
       setIsUploadingTemplate(false);
     }
   };
 
-  const handleToggleTemplate = async (id: string) => {
+  const handleToggleTemplate = async (id: string, currentActive: boolean) => {
     try {
-      await fetch(getApiUrl(`/api/admin/templates/${id}/toggle`), { method: 'POST' });
+      await fetch(getApiUrl(`/api/admin/templates/${id}/toggle`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !currentActive }),
+      });
       fetchTemplates();
     } catch (err) {
       console.error('Gagal toggle template:', err);
     }
   };
 
-  const handleDeleteTemplate = async (id: string) => {
-    if (!confirm('Yakin ingin menghapus template ini?')) return;
+  const handleDeleteTemplate = async (id: string, title?: string) => {
+    if (!confirm(`Yakin ingin menghapus template "${title || id}"? Template akan dihapus permanen.`)) return;
     try {
-      await fetch(getApiUrl(`/api/admin/templates/${id}`), { method: 'DELETE' });
-      fetchTemplates();
+      const res = await fetch(getApiUrl(`/api/admin/templates/${id}`), { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        fetchTemplates();
+      } else {
+        alert(data.error || 'Gagal menghapus template');
+      }
     } catch (err) {
       console.error('Gagal hapus template:', err);
     }
@@ -1264,7 +1288,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">
                           <Layers className="w-5 h-5 text-pink-400" />
-                          <h3 className="text-base font-bold text-white">Template Aktif ({templates.length})</h3>
+                          <h3 className="text-base font-bold text-white">
+                            Template Aktif ({templates.filter((t) => t.isActive !== false).length})
+                          </h3>
                         </div>
                         <button
                           onClick={() => setActiveTab('templates')}
@@ -1281,7 +1307,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             className="p-3 bg-[#161F30] border border-gray-800 rounded-2xl flex flex-col items-center text-center"
                           >
                             <img
-                              src={`/api/templates/${tpl.id}/preview`}
+                              src={getApiUrl(`/api/templates/${tpl.id}/preview`)}
                               alt={tpl.title}
                               className="h-28 object-contain rounded-lg mb-2 bg-black/40 p-1"
                             />
@@ -1918,6 +1944,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* ================= TAB 3: TEMPLATES ================= */}
             {activeTab === 'templates' && (
               <div className="space-y-6 animate-fade-in">
+                {/* Header & Metric Summary */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">Total Template</p>
+                      <h4 className="text-2xl font-black text-white mt-1">{templates.length}</h4>
+                    </div>
+                    <div className="p-3 bg-pink-500/10 text-pink-400 rounded-xl border border-pink-500/20">
+                      <Layers className="w-6 h-6" />
+                    </div>
+                  </div>
+
+                  <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">Aktif di Kiosk</p>
+                      <h4 className="text-2xl font-black text-emerald-400 mt-1">
+                        {templates.filter((t) => t.isActive !== false).length}
+                      </h4>
+                    </div>
+                    <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
+                      <CheckCircle2 className="w-6 h-6" />
+                    </div>
+                  </div>
+
+                  <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">Nonaktif (Disembunyikan)</p>
+                      <h4 className="text-2xl font-black text-gray-400 mt-1">
+                        {templates.filter((t) => t.isActive === false).length}
+                      </h4>
+                    </div>
+                    <div className="p-3 bg-gray-800 text-gray-400 rounded-xl border border-gray-700">
+                      <X className="w-6 h-6" />
+                    </div>
+                  </div>
+                </div>
+
                 {/* Upload Card */}
                 <div className="p-6 bg-[#111827] border border-gray-800/80 rounded-3xl space-y-4">
                   <div className="flex items-center gap-3 border-b border-gray-800 pb-4">
@@ -1925,9 +1988,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <Upload className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-white">Upload Template Strip Foto Baru</h3>
+                      <h3 className="text-base font-bold text-white">Upload Template Strip Foto Baru (New Template)</h3>
                       <p className="text-xs text-gray-400">
-                        Format PNG transparan 1333x1999 piksel (standar cetak foto strip 4x6 inci 2-up)
+                        Format PNG transparan atau green screen Chroma-Key (#00FF00) ukuran 1333x1999 piksel
                       </p>
                     </div>
                   </div>
@@ -1961,7 +2024,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <select
                           value={templatePoseCount}
                           onChange={(e) => setTemplatePoseCount(parseInt(e.target.value) || 3)}
-                          className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-pink-500"
+                          className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-pink-500 cursor-pointer"
                         >
                           <option value={3}>3 Pose (Standar 3 Kotak per strip)</option>
                           <option value={4}>4 Pose (4 Kotak per strip)</option>
@@ -1971,19 +2034,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                     <div>
                       <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
-                        Pilih File PNG Transparan
+                        Pilih File PNG Transparan (1333x1999 px)
                       </label>
                       <input
                         type="file"
                         accept="image/png"
                         onChange={(e) => {
                           if (e.target.files && e.target.files[0]) {
-                            setTemplateFile(e.target.files[0]);
+                            const file = e.target.files[0];
+                            setTemplateFile(file);
+                            const url = URL.createObjectURL(file);
+                            setTemplateFilePreview(url);
+                          } else {
+                            setTemplateFile(null);
+                            setTemplateFilePreview(null);
                           }
                         }}
                         className="w-full px-4 py-3 bg-[#161F30] border border-dashed border-gray-700 rounded-xl text-gray-300 text-xs file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-pink-600 file:text-white hover:file:bg-pink-500 cursor-pointer"
                       />
                     </div>
+
+                    {/* Image Preview if selected */}
+                    {templateFilePreview && (
+                      <div className="p-3 bg-[#161F30] border border-gray-800 rounded-2xl flex items-center gap-4 animate-fade-in">
+                        <img
+                          src={templateFilePreview}
+                          alt="Preview Upload"
+                          className="w-16 h-24 object-contain rounded-lg bg-black/60 p-1 border border-gray-700 shrink-0"
+                        />
+                        <div className="text-xs">
+                          <p className="font-bold text-white">{templateFile?.name}</p>
+                          <p className="text-gray-400 mt-0.5">
+                            Ukuran: {templateFile ? (templateFile.size / 1024 / 1024).toFixed(2) : 0} MB
+                          </p>
+                          <p className="text-pink-400 text-[11px] mt-1">
+                            Slot foto akan dideteksi secara otomatis oleh AI Smart Inspector saat tombol ditekan.
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     <button
                       type="submit"
@@ -2000,63 +2089,179 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </form>
                 </div>
 
-                {/* Templates List */}
+                {/* Templates List & Filter Controls */}
                 <div className="space-y-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-gray-300">
-                    Daftar Template Tersedia ({templates.length})
-                  </h3>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-gray-300">
+                      Daftar Template Tersedia ({templates.length})
+                    </h3>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {templates.map((tpl) => (
-                      <div
-                        key={tpl.id}
-                        className="p-4 bg-[#111827] border border-gray-800/80 rounded-3xl flex flex-col justify-between space-y-4 shadow-lg hover:border-pink-500/40 transition-all"
+                    {/* Filter Pills */}
+                    <div className="flex bg-[#161F30] p-1 rounded-xl border border-gray-800 text-xs font-bold gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setTemplateFilter('all')}
+                        className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                          templateFilter === 'all'
+                            ? 'bg-pink-600 text-white shadow-md'
+                            : 'text-gray-400 hover:text-white'
+                        }`}
                       >
-                        <div className="flex gap-4 items-start">
-                          <img
-                            src={`/api/templates/${tpl.id}/preview`}
-                            alt={tpl.title}
-                            className="w-24 h-36 object-contain rounded-xl bg-black/50 p-1 shrink-0 border border-gray-800"
-                          />
-                          <div className="flex-1 overflow-hidden">
-                            <h4 className="text-sm font-bold text-white truncate">{tpl.title}</h4>
-                            <span className="text-[11px] text-pink-400 font-mono font-semibold block mt-0.5">
-                              {tpl.poseCount} Pose ({tpl.allSlots?.length || 0} Slots)
-                            </span>
-                            <span className="text-[10px] text-gray-400 font-mono block mt-1">
-                              Canvas: {tpl.canvasWidth}x{tpl.canvasHeight}px
-                            </span>
-                            <span className="text-[10px] text-gray-500 truncate block mt-0.5">
-                              {tpl.filename}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2 border-t border-gray-800">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleTemplate(tpl.id)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                              tpl.isActive !== false
-                                ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-400'
-                                : 'bg-gray-800 text-gray-400'
-                            }`}
-                          >
-                            {tpl.isActive !== false ? 'Aktif' : 'Nonaktif'}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTemplate(tpl.id)}
-                            className="p-2 text-gray-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer"
-                            title="Hapus Template"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                        Semua ({templates.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTemplateFilter('active')}
+                        className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                          templateFilter === 'active'
+                            ? 'bg-emerald-600 text-white shadow-md'
+                            : 'text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        🟢 Aktif ({templates.filter((t) => t.isActive !== false).length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTemplateFilter('inactive')}
+                        className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                          templateFilter === 'inactive'
+                            ? 'bg-gray-700 text-white shadow-md'
+                            : 'text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        ⚪ Nonaktif ({templates.filter((t) => t.isActive === false).length})
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Template Cards Grid */}
+                  {templates.filter((tpl) => {
+                    if (templateFilter === 'active') return tpl.isActive !== false;
+                    if (templateFilter === 'inactive') return tpl.isActive === false;
+                    return true;
+                  }).length === 0 ? (
+                    <div className="p-12 text-center bg-[#111827] border border-gray-800 rounded-3xl text-gray-400 text-xs">
+                      Tidak ada template pada filter ini.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {templates
+                        .filter((tpl) => {
+                          if (templateFilter === 'active') return tpl.isActive !== false;
+                          if (templateFilter === 'inactive') return tpl.isActive === false;
+                          return true;
+                        })
+                        .map((tpl) => {
+                          const isActive = tpl.isActive !== false;
+                          return (
+                            <div
+                              key={tpl.id}
+                              className={`p-4 bg-[#111827] border rounded-3xl flex flex-col justify-between space-y-4 shadow-xl transition-all ${
+                                isActive
+                                  ? 'border-gray-800/80 hover:border-pink-500/50'
+                                  : 'border-dashed border-gray-800/60 opacity-60 hover:opacity-100'
+                              }`}
+                            >
+                              <div className="flex gap-4 items-start">
+                                <div className="relative shrink-0">
+                                  <img
+                                    src={getApiUrl(`/api/templates/${tpl.id}/preview`)}
+                                    alt={tpl.title}
+                                    className="w-24 h-36 object-contain rounded-xl bg-black/60 p-1 border border-gray-800 shadow"
+                                    onError={(e) => {
+                                      // Fallback placeholder if image load fails
+                                      (e.target as HTMLElement).style.opacity = '0.5';
+                                    }}
+                                  />
+                                  <span
+                                    className={`absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded shadow ${
+                                      isActive
+                                        ? 'bg-emerald-500/90 text-white'
+                                        : 'bg-gray-700/90 text-gray-300'
+                                    }`}
+                                  >
+                                    {isActive ? 'Aktif' : 'Off'}
+                                  </span>
+                                </div>
+
+                                <div className="flex-1 overflow-hidden">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <h4 className="text-sm font-bold text-white truncate" title={tpl.title}>
+                                      {tpl.title}
+                                    </h4>
+                                  </div>
+
+                                  <div className="mt-1.5 flex flex-wrap gap-1">
+                                    <span className="text-[10px] bg-pink-500/10 text-pink-400 border border-pink-500/20 px-2 py-0.5 rounded-md font-mono font-bold">
+                                      {tpl.poseCount} Pose ({tpl.allSlots?.length || 0} Slots)
+                                    </span>
+                                  </div>
+
+                                  <p className="text-[10px] text-gray-400 font-mono mt-2">
+                                    {tpl.canvasWidth}x{tpl.canvasHeight} px
+                                  </p>
+                                  <p className="text-[10px] text-gray-500 truncate mt-0.5" title={tpl.filename}>
+                                    {tpl.filename}
+                                  </p>
+
+                                  <div className="mt-2.5">
+                                    <span
+                                      className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
+                                        isActive
+                                          ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30'
+                                          : 'bg-gray-800 text-gray-400 border-gray-700'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`w-2 h-2 rounded-full ${
+                                          isActive ? 'bg-emerald-400 animate-pulse' : 'bg-gray-500'
+                                        }`}
+                                      />
+                                      <span>{isActive ? 'Aktif di Kiosk' : 'Nonaktif / Sembunyi'}</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Action Footer: Toggle Active / Inactive & Delete */}
+                              <div className="flex items-center justify-between pt-3 border-t border-gray-800/80">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleTemplate(tpl.id, isActive)}
+                                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                    isActive
+                                      ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                      : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20'
+                                  }`}
+                                >
+                                  {isActive ? (
+                                    <>
+                                      <X className="w-3.5 h-3.5" />
+                                      <span>Nonaktifkan</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>Aktifkan</span>
+                                    </>
+                                  )}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteTemplate(tpl.id, tpl.title)}
+                                  className="p-2 text-gray-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer border border-transparent hover:border-rose-500/20 flex items-center gap-1 text-xs font-semibold"
+                                  title="Hapus Template"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                  <span className="hidden sm:inline">Hapus</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

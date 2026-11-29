@@ -28,7 +28,8 @@ export class TemplateInspectorService {
   public static async processAndSaveTemplate(
     templateId: string,
     title: string,
-    tempFilePath: string
+    tempFilePath: string,
+    preferredPoseCount?: number
   ): Promise<TemplateMetadata> {
     fs.mkdirSync(PUBLIC_TEMPLATES_DIR, { recursive: true });
     const targetPngPath = path.join(PUBLIC_TEMPLATES_DIR, `${templateId}.png`);
@@ -71,7 +72,7 @@ export class TemplateInspectorService {
       .toFile(targetPngPath);
 
     // Detect slot bounding boxes
-    const detectedSlots = this.detectSlotBoxes(mask, info.width, info.height);
+    const detectedSlots = this.detectSlotBoxes(mask, info.width, info.height, preferredPoseCount);
 
     const templateMeta: TemplateMetadata = {
       id: templateId,
@@ -79,7 +80,7 @@ export class TemplateInspectorService {
       title: title || `Template ${templateId}`,
       canvasWidth: width,
       canvasHeight: height,
-      poseCount: detectedSlots.leftSlots.length || 3,
+      poseCount: preferredPoseCount || detectedSlots.leftSlots.length || 3,
       leftSlots: detectedSlots.leftSlots,
       rightSlots: detectedSlots.rightSlots,
       allSlots: detectedSlots.allSlots,
@@ -96,7 +97,8 @@ export class TemplateInspectorService {
   private static detectSlotBoxes(
     mask: Uint8Array,
     width: number,
-    height: number
+    height: number,
+    preferredPoseCount?: number
   ): { leftSlots: SlotBox[]; rightSlots: SlotBox[]; allSlots: SlotBox[] } {
     const visited = new Uint8Array(mask.length);
     const minBlobPixels = (width * height) * 0.015; // at least 1.5% of canvas area
@@ -188,13 +190,24 @@ export class TemplateInspectorService {
         });
       });
     } else {
-      // Default 3 standard slots fallback for 1333x1999
-      const slotH = 430;
-      const slotW = 576;
-      for (let i = 0; i < 3; i++) {
-        const yPos = 370 + i * 440;
-        leftSlots.push({ x: 22, y: yPos, width: slotW, height: slotH, columnIndex: 0, poseIndex: i });
-        rightSlots.push({ x: 730, y: yPos, width: slotW, height: slotH, columnIndex: 1, poseIndex: i });
+      // Fallback slots: generate 4 slots or 3 slots depending on preferredPoseCount
+      const count = preferredPoseCount === 4 ? 4 : 3;
+      if (count === 4) {
+        const slotH = 320;
+        const slotW = 576;
+        for (let i = 0; i < 4; i++) {
+          const yPos = 260 + i * 335;
+          leftSlots.push({ x: 22, y: yPos, width: slotW, height: slotH, columnIndex: 0, poseIndex: i });
+          rightSlots.push({ x: 730, y: yPos, width: slotW, height: slotH, columnIndex: 1, poseIndex: i });
+        }
+      } else {
+        const slotH = 430;
+        const slotW = 576;
+        for (let i = 0; i < 3; i++) {
+          const yPos = 370 + i * 440;
+          leftSlots.push({ x: 22, y: yPos, width: slotW, height: slotH, columnIndex: 0, poseIndex: i });
+          rightSlots.push({ x: 730, y: yPos, width: slotW, height: slotH, columnIndex: 1, poseIndex: i });
+        }
       }
     }
 

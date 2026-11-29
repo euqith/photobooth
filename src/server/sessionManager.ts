@@ -439,6 +439,8 @@ export class SessionManager {
 
       this.currentSession.printPath = composite.printPath;
       this.currentSession.singleStripPath = composite.singleStripPath;
+      this.currentSession.singleStripLeftPath = composite.singleStripLeftPath;
+      this.currentSession.singleStripRightPath = composite.singleStripRightPath;
       this.currentSession.boomerangMp4Path = boomerang.mp4Path;
       this.currentSession.boomerangGifPath = boomerang.gifPath;
 
@@ -481,6 +483,8 @@ export class SessionManager {
 
     this.currentSession.printPath = composite.printPath;
     this.currentSession.singleStripPath = composite.singleStripPath;
+    this.currentSession.singleStripLeftPath = composite.singleStripLeftPath;
+    this.currentSession.singleStripRightPath = composite.singleStripRightPath;
     this.broadcastState();
   }
 

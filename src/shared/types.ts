@@ -78,6 +78,8 @@ export interface PhotoSession {
   filter: ColorFilter;
   printPath?: string;
   singleStripPath?: string;
+  singleStripLeftPath?: string;
+  singleStripRightPath?: string;
   boomerangMp4Path?: string;
   boomerangGifPath?: string;
   qrCodeUrl?: string;
@@ -116,6 +118,8 @@ export interface PhotoHistorySession {
   hasStrip: boolean;
   printUrl: string | null;
   stripUrl: string | null;
+  stripLeftUrl?: string | null;
+  stripRightUrl?: string | null;
   thumbUrl: string | null;
   hasBoomerang: boolean;
   boomerangMp4Url: string | null;

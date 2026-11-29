@@ -252,13 +252,43 @@ app.post('/api/admin/test-midtrans', async (req, res) => {
 
 // Template Management API
 app.get('/api/templates', (req, res) => {
-  res.json(TemplateInspectorService.getAllTemplates());
+  const includeAll = req.query.all === 'true' || req.query.includeInactive === 'true';
+  const allTemplates = TemplateInspectorService.getAllTemplates();
+  if (includeAll) {
+    return res.json(allTemplates);
+  }
+  // Default: Return only active templates for kiosk screen
+  return res.json(allTemplates.filter((t) => t.isActive !== false));
+});
+
+// Template preview thumbnail/full PNG endpoint
+app.get('/api/templates/:id/preview', (req, res) => {
+  const { id } = req.params;
+  const manifest = TemplateInspectorService.getManifest();
+  const tpl = manifest[id];
+  const filename = tpl?.filename || `${id}.png`;
+
+  const candidatePaths = [
+    path.resolve(publicDir, 'templates', filename),
+    path.resolve(publicDir, filename),
+    path.resolve(__dirname, '../../public/templates', filename),
+    path.resolve(process.cwd(), 'public/templates', filename),
+    path.resolve(publicDir, 'templates', `${id}.png`),
+  ];
+
+  for (const p of candidatePaths) {
+    if (fs.existsSync(p)) {
+      return res.sendFile(p);
+    }
+  }
+
+  res.status(404).json({ error: 'Template preview not found' });
 });
 
 // Upload New Template PNG (using raw base64 or file buffer)
-app.post('/api/admin/templates/upload', express.json({ limit: '25mb' }), async (req, res) => {
+app.post('/api/admin/templates/upload', express.json({ limit: '35mb' }), async (req, res) => {
   try {
-    const { title, imageBase64 } = req.body;
+    const { title, imageBase64, poseCount } = req.body;
     if (!imageBase64) {
       return res.status(400).json({ error: 'Image data is required' });
     }
@@ -268,8 +298,16 @@ app.post('/api/admin/templates/upload', express.json({ limit: '25mb' }), async (
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
     fs.writeFileSync(tempPath, Buffer.from(cleanBase64, 'base64'));
 
-    const meta = await TemplateInspectorService.processAndSaveTemplate(templateId, title, tempPath);
+    const meta = await TemplateInspectorService.processAndSaveTemplate(
+      templateId,
+      title,
+      tempPath,
+      typeof poseCount === 'number' ? poseCount : undefined
+    );
     try { fs.unlinkSync(tempPath); } catch {}
+
+    // Broadcast updated template list to any connected kiosks
+    io.emit('templates:updated', TemplateInspectorService.getAllTemplates().filter(t => t.isActive !== false));
 
     res.json({ success: true, template: meta });
   } catch (err: any) {
@@ -278,16 +316,33 @@ app.post('/api/admin/templates/upload', express.json({ limit: '25mb' }), async (
   }
 });
 
-app.post('/api/admin/templates/:id/toggle', (req, res) => {
+app.post('/api/admin/templates/:id/toggle', express.json(), (req, res) => {
   const { id } = req.params;
-  const { isActive } = req.body;
-  const success = TemplateInspectorService.toggleTemplateActive(id, !!isActive);
-  res.json({ success });
+  const manifest = TemplateInspectorService.getManifest();
+  const tpl = manifest[id];
+  if (!tpl) {
+    return res.status(404).json({ success: false, error: 'Template tidak ditemukan' });
+  }
+
+  const newActive = typeof req.body?.isActive === 'boolean'
+    ? req.body.isActive
+    : (tpl.isActive === false ? true : false);
+
+  const success = TemplateInspectorService.toggleTemplateActive(id, newActive);
+
+  // Broadcast updated template list to any connected kiosks
+  io.emit('templates:updated', TemplateInspectorService.getAllTemplates().filter(t => t.isActive !== false));
+
+  res.json({ success, isActive: newActive });
 });
 
 app.delete('/api/admin/templates/:id', (req, res) => {
   const { id } = req.params;
   const success = TemplateInspectorService.deleteTemplate(id);
+
+  // Broadcast updated template list to any connected kiosks
+  io.emit('templates:updated', TemplateInspectorService.getAllTemplates().filter(t => t.isActive !== false));
+
   res.json({ success });
 });
 
@@ -317,6 +372,10 @@ app.get('/api/admin/photo-history', async (req, res) => {
 
         const hasPrint = fs.existsSync(printPath);
         const hasStrip = fs.existsSync(stripPath);
+        const stripLeftPath = path.join(sessionPath, 'print_4x6_2up_strip_left.jpg');
+        const stripRightPath = path.join(sessionPath, 'print_4x6_2up_strip_right.jpg');
+        const hasStripLeft = fs.existsSync(stripLeftPath);
+        const hasStripRight = fs.existsSync(stripRightPath);
         const hasThumb = fs.existsSync(thumbPath);
         const hasBoomerang = fs.existsSync(mp4Path);
 
@@ -337,6 +396,8 @@ app.get('/api/admin/photo-history', async (req, res) => {
             hasStrip,
             printUrl: hasPrint ? `/output/sessions/${sessionId}/print_4x6_2up.jpg` : null,
             stripUrl: hasStrip ? `/output/sessions/${sessionId}/print_4x6_2up_strip.jpg` : null,
+            stripLeftUrl: hasStripLeft ? `/output/sessions/${sessionId}/print_4x6_2up_strip_left.jpg` : (hasStrip ? `/output/sessions/${sessionId}/print_4x6_2up_strip.jpg` : null),
+            stripRightUrl: hasStripRight ? `/output/sessions/${sessionId}/print_4x6_2up_strip_right.jpg` : null,
             thumbUrl: hasThumb
               ? `/output/sessions/${sessionId}/print_4x6_2up_thumb.jpg`
               : hasStrip
@@ -389,7 +450,47 @@ app.post('/api/admin/reprint/:sessionId', async (req, res) => {
 app.get('/share/:sessionId', async (req, res) => {
   const { sessionId } = req.params;
   const sessionDir = path.join(outputDir, 'sessions', sessionId);
+  const printImgPath = path.join(sessionDir, 'print_4x6_2up.jpg');
+  const stripLeftPath = path.join(sessionDir, 'print_4x6_2up_strip_left.jpg');
+  const stripRightPath = path.join(sessionDir, 'print_4x6_2up_strip_right.jpg');
+  const stripPath = path.join(sessionDir, 'print_4x6_2up_strip.jpg');
+
+  // Auto-generate left and right strips on the fly if full 4R exists but strips don't
+  if (fs.existsSync(printImgPath)) {
+    if (!fs.existsSync(stripLeftPath) || !fs.existsSync(stripRightPath)) {
+      try {
+        const meta = await sharp(printImgPath).metadata();
+        if (meta.width && meta.height) {
+          const halfWidth = Math.floor(meta.width / 2);
+          if (!fs.existsSync(stripLeftPath)) {
+            await sharp(printImgPath)
+              .extract({ left: 0, top: 0, width: halfWidth, height: meta.height })
+              .jpeg({ quality: 92 })
+              .toFile(stripLeftPath);
+          }
+          if (!fs.existsSync(stripRightPath)) {
+            await sharp(printImgPath)
+              .extract({ left: halfWidth, top: 0, width: meta.width - halfWidth, height: meta.height })
+              .jpeg({ quality: 92 })
+              .toFile(stripRightPath);
+          }
+          if (!fs.existsSync(stripPath) && fs.existsSync(stripLeftPath)) {
+            try { fs.copyFileSync(stripLeftPath, stripPath); } catch {}
+          }
+        }
+      } catch (err) {
+        console.warn('[Share] Auto-strip generation error:', err);
+      }
+    }
+  }
+
   const printImgUrl = `/output/sessions/${sessionId}/print_4x6_2up.jpg`;
+  const stripLeftImgUrl = fs.existsSync(stripLeftPath)
+    ? `/output/sessions/${sessionId}/print_4x6_2up_strip_left.jpg`
+    : `/output/sessions/${sessionId}/print_4x6_2up_strip.jpg`;
+  const stripRightImgUrl = fs.existsSync(stripRightPath)
+    ? `/output/sessions/${sessionId}/print_4x6_2up_strip_right.jpg`
+    : stripLeftImgUrl;
   const stripImgUrl = `/output/sessions/${sessionId}/print_4x6_2up_strip.jpg`;
   const boomerangMp4Url = `/output/sessions/${sessionId}/boomerang.mp4`;
   const boomerangGifUrl = `/output/sessions/${sessionId}/boomerang.gif`;
@@ -444,37 +545,46 @@ app.get('/share/:sessionId', async (req, res) => {
         <div class="text-center my-4">
           <span class="text-xs uppercase tracking-widest text-pink-500 font-bold">Photobooth Digital Gallery</span>
           <h1 class="text-2xl font-display font-extrabold text-white mt-1">✨ Kenangan Seru Kamu!</h1>
-          <p class="text-gray-400 text-xs mt-1">Unduh foto strip lengkap (2 sisi), boomerang, dan pose jepretanmu.</p>
+          <p class="text-gray-400 text-xs mt-1">Pilih dan unduh foto strip (kiri / kanan), full 4R, boomerang, dan pose foto kamu.</p>
         </div>
 
-        <!-- Section 1: Photo Strip Card with 2-Sisi (Full 4R) vs 1-Sisi Switcher -->
+        <!-- Section 1: Photo Strip Card with 3 Choices: Full 4R, Strip Kiri, Strip Kanan -->
         <div class="w-full bg-gray-900 border border-gray-800 rounded-3xl p-5 shadow-2xl flex flex-col items-center mb-6">
           <div class="flex items-center justify-between w-full mb-3">
             <span class="text-xs font-bold text-pink-400 uppercase tracking-wider">Hasil Desain Kolase</span>
-            <span class="text-[10px] bg-pink-500/20 text-pink-300 px-2.5 py-1 rounded-full font-semibold">Siap Cetak & Share</span>
+            <span class="text-[10px] bg-pink-500/20 text-pink-300 px-2.5 py-1 rounded-full font-semibold">Siap Unduh & Cetak</span>
           </div>
 
-          <!-- View Switcher Tabs (2 Sisi vs 1 Sisi) -->
-          <div class="flex bg-gray-800/80 p-1 rounded-xl w-full mb-4 border border-gray-700/60 text-xs font-bold">
-            <button id="btn-tab-full" onclick="switchStripView('full')" class="flex-1 py-2 rounded-lg transition-all bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md">
-              🖼️ 2 Sisi (Full 4R)
+          <!-- View Switcher Tabs: 3 Pilihan -->
+          <div class="flex bg-gray-800/80 p-1 rounded-xl w-full mb-4 border border-gray-700/60 text-xs font-bold gap-1">
+            <button id="btn-tab-full" onclick="switchStripView('full')" class="flex-1 py-2 px-1 rounded-lg transition-all bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md text-center">
+              🖼️ Full 4R
             </button>
-            <button id="btn-tab-single" onclick="switchStripView('single')" class="flex-1 py-2 rounded-lg transition-all text-gray-400 hover:text-white">
-              📱 1 Sisi (Strip 2x6")
+            <button id="btn-tab-left" onclick="switchStripView('left')" class="flex-1 py-2 px-1 rounded-lg transition-all text-gray-400 hover:text-white text-center">
+              👈 Strip Kiri
+            </button>
+            <button id="btn-tab-right" onclick="switchStripView('right')" class="flex-1 py-2 px-1 rounded-lg transition-all text-gray-400 hover:text-white text-center">
+              👉 Strip Kanan
             </button>
           </div>
           
-          <div class="bg-black/60 p-2 rounded-2xl border border-gray-800 w-full flex justify-center mb-4 min-h-[280px] items-center">
+          <div class="bg-black/60 p-2 rounded-2xl border border-gray-800 w-full flex justify-center mb-4 min-h-[300px] items-center overflow-hidden">
             <img id="preview-strip-img" src="${printImgUrl}" alt="Photo Strip Preview" class="rounded-xl max-h-[52vh] object-contain shadow-2xl transition-all duration-300" onerror="this.src='${stripImgUrl}'" />
           </div>
 
           <div class="flex flex-col gap-2.5 w-full">
-            <a href="${printImgUrl}" download="photobooth_full_4R.jpg" class="w-full py-3.5 bg-gradient-to-r from-rose-500 to-pink-600 rounded-xl font-bold text-center text-sm shadow-lg shadow-pink-500/20 active:scale-95 transition-all">
+            <a id="btn-primary-download" href="${printImgUrl}" download="photobooth_full_4R.jpg" class="w-full py-3.5 bg-gradient-to-r from-rose-500 to-pink-600 rounded-xl font-bold text-center text-sm shadow-lg shadow-pink-500/20 active:scale-95 transition-all">
               📥 Unduh Full 4R (2 Sisi Lengkap)
             </a>
-            <a href="${stripImgUrl}" download="photobooth_strip.jpg" class="w-full py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl font-semibold text-center text-xs text-gray-300 border border-gray-700 active:scale-95 transition-all">
-              📱 Unduh 1 Sisi (Strip 2x6")
-            </a>
+            
+            <div class="grid grid-cols-2 gap-2 w-full pt-1">
+              <a href="${stripLeftImgUrl}" download="photobooth_strip_kiri.jpg" class="py-2.5 px-2 bg-gray-800 hover:bg-gray-700 rounded-xl font-semibold text-center text-xs text-gray-300 border border-gray-700 active:scale-95 transition-all flex items-center justify-center gap-1.5 shadow">
+                <span>👈 Unduh Strip Kiri</span>
+              </a>
+              <a href="${stripRightImgUrl}" download="photobooth_strip_kanan.jpg" class="py-2.5 px-2 bg-gray-800 hover:bg-gray-700 rounded-xl font-semibold text-center text-xs text-gray-300 border border-gray-700 active:scale-95 transition-all flex items-center justify-center gap-1.5 shadow">
+                <span>👉 Unduh Strip Kanan</span>
+              </a>
+            </div>
           </div>
         </div>
 
@@ -542,19 +652,43 @@ app.get('/share/:sessionId', async (req, res) => {
       </div>
 
       <script>
+        const printUrl = '${printImgUrl}';
+        const stripLeftUrl = '${stripLeftImgUrl}';
+        const stripRightUrl = '${stripRightImgUrl}';
+
         function switchStripView(mode) {
           const img = document.getElementById('preview-strip-img');
           const btnFull = document.getElementById('btn-tab-full');
-          const btnSingle = document.getElementById('btn-tab-single');
-          if (!img || !btnFull || !btnSingle) return;
+          const btnLeft = document.getElementById('btn-tab-left');
+          const btnRight = document.getElementById('btn-tab-right');
+          const btnPrimary = document.getElementById('btn-primary-download');
+          if (!img || !btnFull || !btnLeft || !btnRight || !btnPrimary) return;
+
+          const activeClass = 'flex-1 py-2 px-1 rounded-lg transition-all bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md text-center';
+          const inactiveClass = 'flex-1 py-2 px-1 rounded-lg transition-all text-gray-400 hover:text-white text-center';
+
+          btnFull.className = inactiveClass;
+          btnLeft.className = inactiveClass;
+          btnRight.className = inactiveClass;
+
           if (mode === 'full') {
-            img.src = '${printImgUrl}';
-            btnFull.className = 'flex-1 py-2 rounded-lg transition-all bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md';
-            btnSingle.className = 'flex-1 py-2 rounded-lg transition-all text-gray-400 hover:text-white';
-          } else {
-            img.src = '${stripImgUrl}';
-            btnSingle.className = 'flex-1 py-2 rounded-lg transition-all bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md';
-            btnFull.className = 'flex-1 py-2 rounded-lg transition-all text-gray-400 hover:text-white';
+            img.src = printUrl;
+            btnFull.className = activeClass;
+            btnPrimary.href = printUrl;
+            btnPrimary.download = 'photobooth_full_4R.jpg';
+            btnPrimary.innerText = '📥 Unduh Full 4R (2 Sisi Lengkap)';
+          } else if (mode === 'left') {
+            img.src = stripLeftUrl;
+            btnLeft.className = activeClass;
+            btnPrimary.href = stripLeftUrl;
+            btnPrimary.download = 'photobooth_strip_kiri.jpg';
+            btnPrimary.innerText = '👈 Unduh Strip Kiri (2x6")';
+          } else if (mode === 'right') {
+            img.src = stripRightUrl;
+            btnRight.className = activeClass;
+            btnPrimary.href = stripRightUrl;
+            btnPrimary.download = 'photobooth_strip_kanan.jpg';
+            btnPrimary.innerText = '👉 Unduh Strip Kanan (2x6")';
           }
         }
       </script>
