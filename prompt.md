@@ -53,3 +53,41 @@ Please propose the best approach to handle payment verification for a local mach
 While waiting for payment, the Canon DSLR should remain in a safe standby state (Live View OFF) to prevent the sensor from overheating. 
 Provide the logic/flow on how to manage the hardware state transitions: 
 [Idle/Standby] -> [Generate QR & Wait for Payment] -> [Payment Success Trigger] -> [Wake Up Camera & Start Live View].
+
+-----------------------------------------------------------------
+
+# Phase 3: Hybrid Architecture (Native Kiosk & Cloud Admin) and Retention Policy
+
+We are upgrading the photobooth system to a hybrid architecture. The core capture/print system remains on the local PC, while the Admin Dashboard and Photo History will be migrated to a public cloud web hosting.
+
+Please analyze and implement the following requirements:
+
+## 1. Native App Experience (Browserless)
+Even though the photobooth UI is web-based, it must NOT look like a browser. 
+- Instruct on how to configure the `Electron` main process (e.g., `BrowserWindow` settings) to launch in a true frameless, fullscreen Kiosk mode on both macOS and Windows. 
+- Disable all browser chromes, address bars, context menus (right-click), and keyboard shortcuts (like F5 or Ctrl+R) so it behaves exactly like a native C++/C# desktop application.
+
+## 2. Cloud-Hosted Admin Dashboard & Photo Sync
+The Admin Dashboard must be hosted on a public web server (accessible outside the local network).
+- Propose a synchronization flow: How should the local Node.js app push the captured photos and transaction history to the remote web hosting securely in the background?
+- The cloud server will host the new Admin UI and store the photo history. (Do not generate the UI code yet, see Requirement 4).
+
+## 3. Storage Retention Policy (3-Month Rule)
+To prevent the cloud hosting storage from getting full, we need a strict data retention policy.
+- Design a mechanism (e.g., Cron job, TTL database index, or background worker) on the cloud server that automatically deletes photo files and their database records if they are older than 3 months.
+
+## 4. Admin UI Revamp (STANDBY INSTRUCTION)
+I want to completely redesign the Admin UI to make it highly attractive and modern.
+- Acknowledge this requirement, but DO NOT write the frontend code for the Admin UI yet. 
+- I will provide the specific CSS and HTML elements/templates I want to use in my next prompt. Just prepare the backend API endpoints (GET history, GET stats, etc.) that this future UI will consume.
+
+Please provide the architecture plan, the Electron configuration snippet for Requirement 1, and the retention logic for Requirement 3.
+
+# Phase 4: Deployment & Packaging for Windows (Production)
+
+The final application must be deployed to the client's Windows PC. The client is not technical, so the deployment must be seamless.
+
+Please define the build process and configuration (e.g., using `electron-builder`):
+1. Package the entire Electron frontend, the Node.js backend, and all necessary camera/printer binaries into a single, standalone Windows installer (`.exe`, via NSIS).
+2. Ensure that the bundled application is completely self-contained. The client must NOT need to manually install Node.js, Python, or configure environment variables on their Windows machine.
+3. Provide the exact `package.json` build scripts and configurations required to compile and generate this Windows `.exe` installer, specifically noting how to cross-compile or build it if I am developing on macOS.

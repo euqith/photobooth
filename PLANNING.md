@@ -669,3 +669,240 @@ Untuk mengeksekusi **Phase 2** beserta **Comprehensive Admin Control Center**, d
 - **Story 9.3**: Admin Session Gallery, Financial Ledger Export & 1-Click Re-Print / Re-QR
   - Bangun tab **Transactions & Session Gallery** di Admin Dashboard yang menampilkan riwayat sesi foto beserta status pembayarannya.
   - Sediakan tombol **1-Click Re-Print** (cetak ulang sesi sebelumnya) dan **Show QR Download** (menampilkan kembali QR Code sesi sebelumnya), serta ekspor laporan transaksi ke CSV.
+
+---
+
+## 7. Phase 3: Hybrid Architecture (Native Kiosk & Cloud Admin) & 3-Month Retention Policy
+
+Pada **Phase 3**, sistem photobooth ditingkatkan menjadi **Arsitektur Hybrid (Edge Kiosk + Public Cloud Admin)**. Sistem penangkapan gambar dan pencetakan fisik tetap berjalan 100% andal di PC lokal Windows, sementara Dashboard Admin, analitik keuangan, galeri foto online, dan riwayat transaksi dimigrasikan ke **Public Cloud Web Hosting** agar dapat diakses kapan saja dari luar jaringan lokal (tanpa perlu port-forwarding atau VPN).
+
+```mermaid
+flowchart TB
+    subgraph LocalKiosk["Local Edge Photobooth (Windows AIO i5 Gen 6 / Touchscreen)"]
+        KioskUI["Native Electron Kiosk UI\n(Frameless, Fullscreen, Browserless)"]
+        LocalBackend["Local Node.js Engine\n(DSLR Control, Printing, Compositing)"]
+        LocalDB["Local SQLite / JSON Cache\n(Ledger & Media Buffer)"]
+        SyncWorker["Async Background Sync Worker\n(Retry Queue + Exponential Backoff)"]
+        
+        KioskUI <--> LocalBackend
+        LocalBackend --> LocalDB
+        LocalDB --> SyncWorker
+    end
+
+    subgraph Internet["Public Internet (Encrypted HTTPS / TLS 1.3)"]
+        JWTAuth["Bearer JWT / API-Key Auth"]
+    end
+
+    subgraph CloudInfrastructure["Public Cloud Infrastructure (VPS / Cloud Run / Railway / Fly.io)"]
+        CloudAPI["Headless Cloud Backend API\n(Node.js / Express / Fastify)"]
+        CloudDB["PostgreSQL / SQLite Cloud DB\n(Sessions, Transactions, Analytics)"]
+        ObjectStorage["Cloud Object Storage (S3 / Cloud Storage / Cloudflare R2)\n(Full 4R Prints, Strips, Boomerangs, Poses)"]
+        RetentionCron["3-Month Retention Worker\n(Daily Purge: age > 90 days)"]
+        CloudAdminUI["Modern Revamped Admin Dashboard\n(Upcoming Web Template)"]
+        
+        CloudAPI <--> CloudDB
+        CloudAPI <--> ObjectStorage
+        RetentionCron --> CloudDB
+        RetentionCron --> ObjectStorage
+        CloudAdminUI <--> CloudAPI
+    end
+
+    SyncWorker -- "POST /api/v1/sync/session (Async)" --> JWTAuth --> CloudAPI
+```
+
+---
+
+### 7.1 Native Kiosk Experience (Browserless Desktop Hardening)
+
+Meskipun antarmuka photobooth dibangun dengan teknologi web (React, Vite, Tailwind CSS), aplikasi di sisi pengguna akhir **sama sekali tidak boleh menyerupai browser web**. Pengguna tidak boleh melihat URL, address bar, scroll bar bawaan browser, menu klik kanan, atau jalan pintas keyboard.
+
+#### Konfigurasi Electron Main Process (`src/main/main.ts`):
+```typescript
+import { app, BrowserWindow, Menu, globalShortcut } from 'electron';
+import path from 'path';
+
+let mainWindow: BrowserWindow | null = null;
+
+function createKioskWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1920,
+    height: 1080,
+    kiosk: true,                    // Mengunci ke mode Kiosk OS (True Fullscreen)
+    fullscreen: true,               // Menutupi seluruh layar termasuk Windows Taskbar
+    frame: false,                   // Menghilangkan border jendela dan tombol minimize/close
+    autoHideMenuBar: true,          // Menyembunyikan menu bar bawaan Electron
+    alwaysOnTop: process.env.NODE_ENV === 'production', // Prioritas layar utama
+    resizable: false,
+    movable: false,
+    backgroundColor: '#080B11',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      devTools: process.env.NODE_ENV !== 'production', // Nonaktifkan devtools di produksi
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  // 1. Matikan Context Menu (Klik Kanan)
+  win.webContents.on('context-menu', (e) => {
+    e.preventDefault();
+  });
+
+  // 2. Blokir Navigasi Tidak Sah & URL Eksternal
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('http://localhost') && !url.startsWith('file://')) {
+      e.preventDefault();
+    }
+  });
+
+  // 3. Matikan Menu Bar Bawaan
+  Menu.setApplicationMenu(null);
+
+  // 4. Cegah Shortcut Keyboard Berbahaya (F5, F11, Ctrl+R, Ctrl+W, Ctrl+Shift+I)
+  win.webContents.on('before-input-event', (event, input) => {
+    const isControlOrCmd = input.control || input.meta;
+    const blockedKeys = ['f5', 'f11', 'r', 'w', 'i', 'u'];
+    
+    if (
+      (input.key.toLowerCase() === 'f5') ||
+      (input.key.toLowerCase() === 'f11') ||
+      (isControlOrCmd && blockedKeys.includes(input.key.toLowerCase()))
+    ) {
+      event.preventDefault();
+    }
+  });
+
+  return win;
+}
+```
+
+---
+
+### 7.2 Cloud-Hosted Admin Dashboard & Asynchronous Background Sync
+
+#### Alur Sinkronisasi Data (Edge Kiosk -> Cloud):
+1. **Zero-Latency Capture**: Saat tamu selesai berfoto dan kolase selesai di-*render*, kiosk **tidak menunggu** upload cloud selesai untuk melanjutkan sesi berikutnya. Tamu langsung dilayani cetak fisik dan QR lokal.
+2. **Asynchronous Background Worker**:
+   - Event `session:completed` memicu worker latar belakang di Node.js lokal.
+   - Sesi foto dimasukkan ke antrean lokal (`pending_sync_queue`).
+   - File gambar (`print_4x6_2up.jpg`, `strip_left.jpg`, `strip_right.jpg`, `boomerang.mp4`) dikompresi ringan dan diunggah via HTTPS POST Multipart / Presigned S3 URL ke Cloud Backend bersama catatan transaksi keuangan.
+3. **Resilience & Offline Buffer**:
+   - Jika koneksi internet di lokasi acara terputus atau lambat, worker menyimpan status sesi di cache lokal SQLite/JSON.
+   - Menggunakan mekanisme *Exponential Backoff Retry* (30s, 1m, 5m, 15m) hingga koneksi kembali stabil tanpa pernah kehilangan data foto maupun omzet keuangan.
+
+---
+
+### 7.3 Kebijakan Retensi Data Cloud (3-Month Rule)
+
+Untuk mencegah media penyimpanan server cloud penuh membengkak (*disk exhaustion* / biaya penyimpanan tinggi), diterapkan **Kebijakan Retensi 90 Hari (3 Bulan)**:
+
+#### Logika Eksekusi Lifecycle Worker:
+1. **Jadwal Eksekusi**: Worker berjalan terjadwal setiap dini hari pukul **03:00 AM** melalui Cron job server atau Node-Schedule:
+   ```typescript
+   // Cron Syntax: Setiap hari pukul 03:00 pagi
+   cron.schedule('0 3 * * *', async () => {
+     const ninetyDaysAgo = Date.now() - (90 * 24 * 60 * 60 * 1000);
+     await purgeExpiredSessions(ninetyDaysAgo);
+   });
+   ```
+2. **Pembersihan Fisik Aset Media**:
+   - Memindai database cloud untuk seluruh sesi foto dengan `createdAt < ninetyDaysAgo`.
+   - Menghapus file fisik foto HD, strip kolase, dan video boomerang dari direktori penyimpanan atau S3/R2 Bucket.
+3. **Perlindungan Data Finansial (Audit Compliance)**:
+   - Data agregat transaksi keuangan (nominal, tanggal, status pembayaran, kode voucher) **tetap dipertahankan (soft-delete / anonymized media path)** agar laporan omzet tahunan kasir tetap 100% akurat untuk pembukuan akuntansi.
+
+---
+
+### 7.4 Protokol Kesiapan Template Admin UI Baru (Standby Implementation)
+
+> [!NOTE]
+> Sesuai instruksi pengguna: **Frontend kode Admin UI belum dieksekusi** karena masih dalam tahap kurasi/pencarian template web yang cocok. Namun, arsitektur backend cloud dan kontrak API telah disiapkan agar ketika template web siap, antarmuka dapat langsung dihubungkan (*plug-and-play*).
+
+#### Kontrak API Cloud Backend yang Disiapkan:
+* `GET /api/v1/sessions?page=1&limit=20&startDate=...&endDate=...` (Riwayat foto & strip)
+* `GET /api/v1/sessions/:id` (Detail aset foto HD, strip kiri/kanan, boomerang)
+* `GET /api/v1/analytics/summary` (Total omzet, sesi sukses, penggunaan voucher, kertas tersisa)
+* `GET /api/v1/analytics/charts?period=daily` (Data grafik pendapatan & jam ramai event)
+* `POST /api/v1/sync/session` (Endpoint penerima data sinkronisasi dari Edge Kiosk)
+* `GET /api/v1/storage/health` (Telemetry kapasitas penyimpanan & status retensi 3 bulan)
+
+---
+
+## 8. Phase 4: Production Deployment & Windows Packaging (Self-Contained Installer)
+
+Pada **Phase 4**, aplikasi dikemas menjadi **Single Standalone Installer (`.exe`) via NSIS / `electron-builder`** untuk dideploy ke PC All-In-One (AIO) Windows milik klien dengan kriteria: **Klien non-teknis tidak perlu menginstall Node.js, Python, Git, maupun mengutak-atik Environment Variables (Zero-Config Client Deployment)**.
+
+```mermaid
+flowchart LR
+    Dev["Developer Source Code\n(React + Node.js + Drivers)"] --> Packager["electron-builder\n(NSIS Packaging Engine)"]
+    
+    subgraph BundledPayload["Self-Contained Executable Payload"]
+        EmbeddedNode["Bundled Node.js & Electron Runtime"]
+        NativeBinaries["Native Win32 Binaries:\n- Sharp libvips win32-x64\n- FFmpeg.exe & FFprobe.exe\n- SumatraPDF.exe (Silent Spooler)\n- EDSDK.dll & Canon PTP Driver"]
+        AppAssets["Compiled Assets & Default Templates"]
+    end
+    
+    Packager --> BundledPayload --> SingleInstaller["Setup-Photobooth-v1.0.0.exe\n(1-Click Double-Click Install for Client)"]
+```
+
+### 8.1 Strategi Packaging Mandiri (Zero-Dependency Guarantee)
+
+1. **Embedded Node.js & Native Drivers**:
+   - `electron-builder` membundel seluruh runtime V8 dan Node.js ke dalam package `.exe`. Klien tidak memerlukan instalasi runtime eksternal.
+   - Pustaka native gambar (`sharp`) wajib mengikutsertakan binary `win32-x64` pre-built (`@img/sharp-win32-x64`).
+   - Binary pendukung Windows diletakkan di folder `resources/bin/`:
+     - `SumatraPDF.exe` (untuk silent printing tanpa dialog driver).
+     - `ffmpeg.exe` (untuk encoding Boomerang MP4 & GIF).
+     - `EDSDK.dll` & `EdsImage.dll` (driver Canon SDK resmi).
+2. **Instalasi 1-Klik via NSIS**:
+   - Pengaturan NSIS installer menghasilkan 1 file `Setup-Photobooth-v1.0.0.exe`.
+   - Mengatur desktop shortcut, start menu entry, dan opsi *Auto-launch on Windows Boot* untuk operasional mesin kiosk.
+3. **Cross-Compilation (Build dari macOS ke Windows)**:
+   - Konfigurasi script build mendukung kompilasi dari macOS menggunakan Wine / Docker atau native GitHub Actions CI/CD pipeline yang menghasilkan rilis installer Windows secara otomatis.
+
+---
+
+## 9. Phase 3 & 4 Agile Roadmap: Epics, User Stories, and Tasks
+
+Untuk mengeksekusi Phase 3 dan 4 secara terstruktur tanpa mendahului desain UI yang sedang dicari, didefinisikan **4 Epic Baru (Epic 10, Epic 11, Epic 12, & Epic 13)** beserta **8 User Stories**:
+
+### Epic 10: Native Kiosk Hardening & Browserless Desktop Lockdown
+* **Story 10.1: True Frameless Fullscreen Kiosk Mode & OS Shortcut Lockdown**
+  * Konfigurasikan Electron `BrowserWindow` dengan `kiosk: true`, `fullscreen: true`, `frame: false`, dan `autoHideMenuBar: true`.
+  * Blokir seluruh shortcut browser berbahaya (`F5`, `Ctrl+R`, `Ctrl+W`, `Ctrl+Shift+I`, `Alt+F4`, `F11`) dan cegah context menu klik kanan.
+  * Sediakan *Hidden Operator Gesture* (tap 5x pojok kiri atas + PIN) untuk memunculkan panel maintenance darurat bagi teknisi.
+* **Story 10.2: Single-Instance Lock, Hardware Acceleration & Watchdog Recovery**
+  * Terapkan `app.requestSingleInstanceLock()` agar aplikasi tidak pernah terbuka ganda jika tombol start ditekan berulang kali.
+  * Aktifkan flag akselerasi hardware GPU Chromium (`--enable-gpu-rasterization`, `--ignore-gpu-blocklist`) untuk menjamin transisi video 60fps tanpa lag pada prosesor i5 Gen 6.
+  * Pasang watchdog listener untuk menangkap uncaught exception dan merefresh renderer tanpa menutup aplikasi utama.
+
+### Epic 11: Cloud-Hosted Admin Gateway & Asynchronous Media/Ledger Sync
+* **Story 11.1: Secure Background Cloud Sync Engine with Offline Buffer**
+  * Bangun background worker di Node.js lokal yang mendengarkan event selesainya sesi pemotretan.
+  * Rancang queue upload asinkron (menggunakan SQLite / JSON buffer lokal) dengan mekanisme retry bertahap (*exponential backoff*) agar upload foto dan laporan transaksi ke server cloud tidak mengganggu kelancaran pemotretan sesi berikutnya.
+  * Terapkan autentikasi aman Bearer Token / API-Key pada setiap paket sinkronisasi data ke cloud.
+* **Story 11.2: Decoupled Headless Cloud API Contracts for Upcoming Web Template**
+  * Bangun arsitektur backend cloud mandiri yang menyediakan endpoint RESTful:
+    * `GET /api/v1/sessions` (filter tanggal, paginasi, pencarian ID sesi).
+    * `GET /api/v1/analytics/summary` (metrik pendapatan kotor, omzet harian, voucher terpakai).
+    * `POST /api/v1/sync/session` (gateway penerima payload dari mesin kiosk lokal).
+  * Siapkan format data JSON yang siap dikonsumsi langsung oleh template web admin baru ketika template tersebut ditentukan oleh pengguna.
+
+### Epic 12: Automated Cloud Storage Retention Policy (3-Month Data Lifecycle)
+* **Story 12.1: Automated 90-Day Media Purge Engine (Daily Cron Worker)**
+  * Rancang background worker terjadwal (menjalankan cron setiap pukul 03:00 pagi) yang mendeteksi data media yang berusia lebih dari 90 hari.
+  * Eksekusi penghapusan fisik file foto HD, strip cetak, dan video boomerang dari direktori penyimpanan server cloud.
+  * Terapkan mekanisme *Soft-Delete / Ledger Preservation* agar rekapitulasi nominal pendapatan dan histori transaksi akuntansi kasir tetap utuh selamanya.
+* **Story 12.2: Storage Quota Telemetry & Manual Purge Safety Utility**
+  * Sediakan API telemetri kapasitas penyimpanan (`GET /api/v1/storage/health`) untuk memantau sisa ruang disk di cloud hosting.
+  * Buat endpoint *Emergency Manual Purge* dengan dry-run preview sebelum penghapusan dieksekusi.
+
+### Epic 13: Self-Contained Windows Production Packaging (`electron-builder` + NSIS)
+* **Story 13.1: Standalone All-In-One NSIS Windows Installer Configuration**
+  * Konfigurasikan `electron-builder` untuk target `win32-x64` dengan installer NSIS mandiri.
+  * Bundel seluruh runtime Node.js, binary `sharp` win32, `ffmpeg.exe`, `SumatraPDF.exe`, dan DLL driver Canon agar klien tidak perlu melakukan instalasi manual software pendukung apapun.
+  * Sertakan konfigurasi desktop icon, uninstaller bersih, dan registrasi start-menu.
+* **Story 13.2: Cross-Platform Build Pipeline & Windows Auto-Start Provisioning**
+  * Buat script `package.json` (`npm run build:win`, `npm run dist:win`) beserta panduan kompilasi silang (cross-compile) dari macOS atau via GitHub Actions CI/CD.
+  * Konfigurasikan opsi auto-start saat Windows booting agar mesin photobooth langsung siap melayani tamu secara otomatis begitu PC AIO dinyalakan.
+
