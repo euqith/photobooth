@@ -248,17 +248,29 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
 
         {/* ================= 2. PRICE STRIP & SHOW DETAIL ================= */}
         <div className="w-full bg-white px-6 py-4 flex items-center justify-between border-b border-gray-100">
-          <div className="flex items-baseline">
-            <span className="text-sm font-medium text-gray-700 mr-1.5">Rp</span>
-            <span className="text-2xl font-bold text-gray-900 tracking-tight">
-              {formattedAmount}
-            </span>
+          <div>
+            <div className="flex items-baseline">
+              <span className="text-sm font-medium text-gray-700 mr-1.5">Rp</span>
+              <span className="text-2xl font-bold text-gray-900 tracking-tight">
+                {formattedAmount}
+              </span>
+            </div>
+            {transaction?.originalAmount && transaction?.discountAmount ? (
+              <div className="flex items-center gap-2 mt-0.5 text-[11px]">
+                <span className="text-gray-400 line-through">
+                  Rp {transaction.originalAmount.toLocaleString('id-ID')}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                  Hemat Rp {transaction.discountAmount.toLocaleString('id-ID')} ({transaction.voucherCode})
+                </span>
+              </div>
+            ) : null}
           </div>
 
           <button
             type="button"
             onClick={() => setShowDetail(!showDetail)}
-            className="text-xs font-medium text-gray-700 hover:text-gray-900 flex items-center gap-1 cursor-pointer transition-colors"
+            className="text-xs font-medium text-gray-700 hover:text-gray-900 flex items-center gap-1 cursor-pointer transition-colors shrink-0"
           >
             <span>{showDetail ? 'Hide Detail' : 'Show Detail'}</span>
             {showDetail ? (
@@ -267,6 +279,45 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
               <ChevronRight className="w-3.5 h-3.5 text-gray-600" />
             )}
           </button>
+        </div>
+
+        {/* Direct Claim Voucher Bar (Always Visible) */}
+        <div className="w-full bg-[#F8FAFC] px-6 py-3 border-b border-gray-100 space-y-2">
+          <form onSubmit={handleVoucherSubmit} className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Tag className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Punya Kode Voucher? Ketik di sini..."
+                value={voucherCode}
+                onChange={(e) => setVoucherCode(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs text-gray-800 font-mono uppercase focus:outline-none focus:border-[#183153]"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3.5 py-1.5 bg-[#183153] hover:bg-[#102340] text-white font-bold text-xs rounded-lg transition-colors cursor-pointer shrink-0"
+            >
+              Klaim
+            </button>
+          </form>
+
+          {voucherFeedback && (
+            <div
+              className={`p-2 rounded-lg text-[11px] font-medium flex items-center gap-1.5 ${
+                voucherFeedback.success
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+              }`}
+            >
+              {voucherFeedback.success ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+              )}
+              <span>{voucherFeedback.message}</span>
+            </div>
+          )}
         </div>
 
         {/* Collapsible Invoice Details Drawer */}
@@ -314,40 +365,6 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
                 </div>
               </>
             ) : null}
-
-            {/* Voucher input form inside drawer */}
-            <form onSubmit={handleVoucherSubmit} className="pt-2 flex gap-1.5">
-              <input
-                type="text"
-                placeholder="Kode Promo / Voucher"
-                value={voucherCode}
-                onChange={(e) => setVoucherCode(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 bg-white border border-gray-300 rounded text-xs text-gray-800 font-mono uppercase focus:outline-none focus:border-blue-600"
-              />
-              <button
-                type="submit"
-                className="px-3 py-1.5 bg-[#173a67] hover:bg-[#122a4d] text-white font-bold text-xs rounded transition-colors cursor-pointer"
-              >
-                Gunakan
-              </button>
-            </form>
-
-            {voucherFeedback && (
-              <div
-                className={`p-2 rounded text-[11px] font-medium flex items-center gap-1.5 ${
-                  voucherFeedback.success
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-rose-50 text-rose-700 border border-rose-200'
-                }`}
-              >
-                {voucherFeedback.success ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
-                ) : (
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
-                )}
-                <span>{voucherFeedback.message}</span>
-              </div>
-            )}
           </div>
         )}
 
