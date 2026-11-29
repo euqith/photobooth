@@ -80,14 +80,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </nav>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={onOpenKiosk}
-              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-full border border-white/20 text-xs font-semibold text-gray-200 hover:bg-white/10 transition-all cursor-pointer"
-            >
-              <Monitor className="w-3.5 h-3.5 text-[#22B573]" />
-              <span>Buka Kiosk</span>
-            </button>
-
             {currentUser ? (
               <>
                 <button
@@ -109,7 +101,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <>
                 <button
                   onClick={() => onOpenAuth('login')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold text-white hover:text-[#22B573] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-white/15 text-xs font-bold text-white hover:border-[#22B573] hover:text-[#22B573] transition-colors cursor-pointer"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Masuk</span>
@@ -119,7 +111,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white text-xs font-bold shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>Daftar</span>
+                  <span>Daftar Sekarang</span>
                 </button>
               </>
             )}
@@ -171,22 +163,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <ArrowRight className="w-4 h-4" />
                 </button>
               ) : (
-                <button
-                  onClick={() => onOpenAuth('register')}
-                  className="px-7 py-4 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-sm flex items-center gap-2.5 shadow-xl shadow-emerald-500/25 transition-all cursor-pointer active:scale-95"
-                >
-                  <span>Mulai Uji Coba Gratis</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <>
+                  <button
+                    onClick={() => onOpenAuth('register')}
+                    className="px-7 py-4 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-sm flex items-center gap-2.5 shadow-xl shadow-emerald-500/25 transition-all cursor-pointer active:scale-95"
+                  >
+                    <span>Daftar &amp; Mulai Trial</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => onOpenAuth('login')}
+                    className="px-7 py-4 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-white font-semibold text-sm flex items-center gap-2.5 transition-all cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4 text-[#22B573]" />
+                    <span>Masuk ke Portal</span>
+                  </button>
+                </>
               )}
-
-              <button
-                onClick={onOpenKiosk}
-                className="px-7 py-4 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-white font-semibold text-sm flex items-center gap-2.5 transition-all cursor-pointer"
-              >
-                <Camera className="w-4 h-4 text-[#22B573]" />
-                <span>Jalankan Layar Kiosk</span>
-              </button>
             </div>
 
             <div className="grid grid-cols-3 gap-6 pt-8 border-t border-white/10 max-w-lg">
@@ -531,10 +524,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </p>
           <div className="flex items-center gap-4 text-xs text-gray-400">
             <button onClick={() => onOpenAuth('login')} className="hover:text-white cursor-pointer">
-              Portal Login
+              Masuk (Login)
             </button>
-            <button onClick={onOpenKiosk} className="hover:text-white cursor-pointer">
-              Kiosk Mode
+            <button onClick={() => onOpenAuth('register')} className="hover:text-white cursor-pointer">
+              Daftar Akun
             </button>
           </div>
         </div>
