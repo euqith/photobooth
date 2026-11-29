@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, ArrowRight } from 'lucide-react';
+import { Camera, ArrowRight } from 'lucide-react';
 
 interface AttractScreenProps {
   onStart: () => void;
@@ -47,8 +47,8 @@ export const AttractScreen: React.FC<AttractScreenProps> = ({ onStart, onAdminTa
       {/* Gradient Overlay & Touch CTA */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40 flex flex-col items-center justify-end pb-24 pointer-events-none">
         <div className="flex flex-col items-center gap-4 animate-bounce">
-          <div className="flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-rose-500 to-pink-600 rounded-full text-white font-display text-2xl font-bold shadow-2xl pulse-glow tracking-wider">
-            <Sparkles className="w-7 h-7 text-yellow-300 animate-spin" style={{ animationDuration: '4s' }} />
+          <div className="flex items-center gap-3 px-8 py-4 bg-gradient-to-r from-rose-500 to-pink-600 rounded-full text-white font-display text-2xl font-bold shadow-2xl pulse-glow tracking-wider">
+            <Camera className="w-7 h-7 text-white" />
             <span>TOUCH SCREEN TO START</span>
             <ArrowRight className="w-7 h-7" />
           </div>
