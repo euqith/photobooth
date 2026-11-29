@@ -2048,51 +2048,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )}
                 </div>
 
-                {/* Webhook Gateway Notification URL */}
-                <div className="p-6 bg-[#111827] border border-gray-800/80 rounded-3xl space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-base font-bold text-white">Webhook Notification URL</h3>
-                      <p className="text-xs text-gray-400">
-                        URL ini didaftarkan di Dashboard Midtrans (MAP) agar transaksi settled secara real-time
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleSimulateWebhook}
-                      className="px-3.5 py-2 bg-[#161F30] hover:bg-gray-800 text-gray-300 hover:text-white rounded-xl text-xs font-bold border border-gray-700/60 transition-all cursor-pointer flex items-center gap-1.5"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-pink-400" />
-                      <span>Kirim Simulasi Webhook Ping</span>
-                    </button>
-                  </div>
-
-                  <div className="p-4 bg-[#090D16] border border-gray-800 rounded-2xl flex items-center justify-between gap-4">
-                    <code className="text-xs text-pink-300 font-mono select-all truncate">{webhookUrl}</code>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await copyToClipboard(webhookUrl);
-                        alert('URL Webhook berhasil disalin ke clipboard!');
-                      }}
-                      className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Salin URL</span>
-                    </button>
-                  </div>
-
-                  <div className="p-4 bg-blue-950/30 border border-blue-500/30 rounded-2xl text-xs text-blue-300 leading-relaxed space-y-1">
-                    <p className="font-bold">Panduan Pengaturan di Midtrans MAP:</p>
-                    <ol className="list-decimal list-inside space-y-0.5 text-blue-200">
-                      <li>Buka <strong>dashboard.midtrans.com</strong> &gt; Settings &gt; Configuration.</li>
-                      <li>Di bagian <strong>Payment Notification URL</strong>, tempelkan URL webhook di atas.</li>
-                      <li>Jika menggunakan server lokal tanpa IP publik, gunakan tunnel relay (Cloudflare / ngrok).</li>
-                    </ol>
-                  </div>
-                </div>
-
               </div>
             )}
 
