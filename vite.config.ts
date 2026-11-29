@@ -5,7 +5,7 @@ import path from 'path';
 export default defineConfig({
   plugins: [react()],
   root: path.resolve(__dirname, 'src/renderer'),
-  base: './',
+  base: process.env.VITE_APP_MODE === 'cloud' ? '/' : './',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

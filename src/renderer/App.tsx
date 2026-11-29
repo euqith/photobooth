@@ -55,18 +55,40 @@ export const App: React.FC = () => {
     if (typeof window === 'undefined') return isCloudBuild ? 'landing' : 'kiosk';
     const p = window.location.pathname;
     const s = window.location.search;
+    const hasToken = !!localStorage.getItem('photoez_token');
     if (p.startsWith('/admin') || s.includes('admin=true') || window.location.hash.includes('admin')) {
-      return localStorage.getItem('photoez_token') ? 'admin' : 'auth';
+      return hasToken ? 'admin' : 'auth';
     }
     if (p.startsWith('/landing') || s.includes('landing=true')) return 'landing';
     if (p.startsWith('/login') || p.startsWith('/register')) {
-      return 'auth';
+      return hasToken ? 'admin' : 'auth';
     }
     if (p.startsWith('/kiosk') || s.includes('kiosk=true')) return 'kiosk';
     return isCloudBuild ? 'landing' : 'kiosk';
   };
 
   const [portalView, setPortalView] = useState<PortalView>(initialView);
+
+  const navigatePortal = (view: PortalView, mode?: 'login' | 'register') => {
+    if (mode) setAuthMode(mode);
+    setPortalView(view);
+    if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
+      let targetPath = '/';
+      if (view === 'admin') targetPath = '/admin';
+      else if (view === 'auth') targetPath = (mode || authMode) === 'register' ? '/register' : '/login';
+      else if (view === 'landing') targetPath = isCloudBuild ? '/' : '/landing';
+      else if (view === 'kiosk') targetPath = isCloudBuild ? '/kiosk' : '/';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => setPortalView(initialView());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const serverBase =
     typeof window !== 'undefined' && window.location.port === '5173' ? 'http://localhost:4000' : '';
 
@@ -101,6 +123,9 @@ export const App: React.FC = () => {
             localStorage.removeItem('photoez_token');
             setAuthToken(null);
             setCurrentUser(null);
+            if (portalView === 'admin') {
+              navigatePortal('auth', 'login');
+            }
           }
         })
         .catch(() => {});
@@ -117,7 +142,7 @@ export const App: React.FC = () => {
     setAuthToken(null);
     setCurrentUser(null);
     setShowAdmin(false);
-    setPortalView('landing');
+    navigatePortal('landing');
   };
 
   // Initialize Socket.io connection
@@ -269,12 +294,9 @@ export const App: React.FC = () => {
     return (
       <LandingPage
         currentUser={currentUser}
-        onOpenAuth={(mode) => {
-          setAuthMode(mode);
-          setPortalView('auth');
-        }}
-        onOpenAdmin={() => setPortalView(currentUser ? 'admin' : 'auth')}
-        onOpenKiosk={() => setPortalView('kiosk')}
+        onOpenAuth={(mode) => navigatePortal('auth', mode)}
+        onOpenAdmin={() => navigatePortal(currentUser ? 'admin' : 'auth')}
+        onOpenKiosk={() => navigatePortal('kiosk')}
         onLogout={handleLogout}
       />
     );
@@ -284,11 +306,11 @@ export const App: React.FC = () => {
     return (
       <AuthScreen
         initialMode={authMode}
-        onBack={() => setPortalView('landing')}
+        onBack={() => navigatePortal('landing')}
         onSuccess={({ token, user }) => {
           setAuthToken(token);
           setCurrentUser(user);
-          setPortalView('admin');
+          navigatePortal('admin');
         }}
       />
     );
@@ -302,8 +324,8 @@ export const App: React.FC = () => {
           currentUser={currentUser}
           authToken={authToken}
           onLogout={handleLogout}
-          onOpenLanding={() => setPortalView('landing')}
-          onClose={() => setPortalView('kiosk')}
+          onOpenLanding={() => navigatePortal('landing')}
+          onClose={() => navigatePortal('kiosk')}
           onSetCameraProvider={(prov) => socket?.emit('admin:setCameraProvider', prov)}
           onSetPrinterDryRun={(dry) => socket?.emit('admin:setPrinterDryRun', dry)}
           onTestPrint={() => socket?.emit('admin:testPrint')}
@@ -321,7 +343,7 @@ export const App: React.FC = () => {
           reason={licenseStatus.reason}
           machineFingerprint={licenseStatus.machineFingerprint}
           onActivated={fetchLicenseGuard}
-          onOpenPortal={() => setPortalView(currentUser ? 'admin' : 'auth')}
+          onOpenPortal={() => navigatePortal(currentUser ? 'admin' : 'auth')}
         />
       )}
       {/* 0. Instant Loading Overlay when Starting Session & Generating QRIS */}
@@ -440,7 +462,7 @@ export const App: React.FC = () => {
           onLogout={handleLogout}
           onOpenLanding={() => {
             setShowAdmin(false);
-            setPortalView('landing');
+            navigatePortal('landing');
           }}
           onClose={() => setShowAdmin(false)}
           onSetCameraProvider={(prov) => socket?.emit('admin:setCameraProvider', prov)}
