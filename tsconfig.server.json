@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "outDir": "dist",
+    "rootDir": "src",
+    "noEmit": false,
+    "isolatedModules": false
+  },
+  "include": ["src/cloud/**/*", "src/server/**/*", "src/main/**/*", "src/shared/**/*"]
+}

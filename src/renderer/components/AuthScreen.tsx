@@ -1,17 +1,13 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
-  Building2,
   Eye,
   EyeOff,
-  Lock,
   LogIn,
-  Mail,
-  Shield,
-  User,
   UserPlus,
   AlertCircle,
   Loader2,
+  KeyRound,
 } from 'lucide-react';
 import { PhotoEzLogo } from './PhotoEzLogo';
 import { TenantOverview, UserAccount } from '../../shared/types';
@@ -36,6 +32,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [businessName, setBusinessName] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,73 +81,48 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#0D0E12] flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Decorative Background Glow */}
-      <div className="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full bg-[#22B573]/15 blur-[140px] pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-[500px] h-[500px] rounded-full bg-blue-600/10 blur-[140px] pointer-events-none" />
+    <div
+      className="min-h-screen w-full flex flex-col items-center justify-center p-4 relative overflow-y-auto"
+      style={{
+        background:
+          'linear-gradient(135deg, #EAF8F1 0%, #F4FAF8 45%, #E7F0FC 100%)',
+        fontFamily: "'Inter', sans-serif",
+      }}
+    >
+      {/* Back to Landing Link */}
+      <button
+        type="button"
+        onClick={onBack}
+        className="absolute top-5 left-5 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/80 hover:bg-white text-xs font-semibold text-[#475569] hover:text-[#17212B] shadow-sm border border-[#E8EDF1] transition-all cursor-pointer"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" />
+        <span>Kembali ke Beranda</span>
+      </button>
 
-      <div className="relative z-10 w-full max-w-md bg-white dark:bg-[#1E293B] text-[#17212B] dark:text-slate-100 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 overflow-hidden">
-        {/* Top Bar */}
-        <div className="px-6 pt-6 pb-4 border-b border-gray-100 dark:border-slate-700/80 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali</span>
-          </button>
-          <PhotoEzLogo variant="emerald" size="sm" />
-        </div>
+      {/* Top Floating Brand Pill (Invenza Style) */}
+      <div className="mb-6 bg-white rounded-2xl shadow-md shadow-emerald-900/5 border border-[#E8EDF1] px-5 py-3 flex items-center justify-center">
+        <PhotoEzLogo variant="dark" size="md" showTagline />
+      </div>
 
-        <div className="p-6 sm:p-8">
-          {/* Mode Switcher Tabs */}
-          <div className="grid grid-cols-2 p-1 bg-gray-100 dark:bg-slate-800 rounded-xl mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError(null);
-              }}
-              className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-white dark:bg-slate-700 text-[#17212B] dark:text-white shadow-sm'
-                  : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'
-              }`}
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Masuk (Login)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setError(null);
-              }}
-              className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-white dark:bg-slate-700 text-[#17212B] dark:text-white shadow-sm'
-                  : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Daftar (Register)</span>
-            </button>
-          </div>
+      {/* Main White Login / Register Card */}
+      <div className="w-full max-w-[420px] bg-white rounded-2xl shadow-xl shadow-slate-900/5 border border-[#E8EDF1] overflow-hidden">
+        {/* Top Accent Line */}
+        <div className="h-1 w-full bg-gradient-to-r from-[#22B573] via-[#10B981] to-[#3B82F6]" />
 
-          <div className="mb-6">
-            <h2 className="text-xl font-bold text-[#17212B] dark:text-white">
-              {mode === 'login' ? 'Selamat Datang Kembali' : 'Buat Akun Tenant PhotoEZ'}
-            </h2>
-            <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+        <div className="p-7 sm:p-8">
+          <div className="text-center mb-6">
+            <h1 className="text-2xl font-extrabold text-[#17212B] tracking-tight">
+              {mode === 'login' ? 'Welcome back!' : 'Create account'}
+            </h1>
+            <p className="text-xs text-[#6B7280] mt-1.5">
               {mode === 'login'
-                ? 'Masuk untuk mengelola mesin photobooth, lisensi, dan transaksi QRIS.'
-                : 'Daftar gratis untuk mendapatkan masa Trial 3 Hari & License Key perangkat.'}
+                ? 'Sign in to your PhotoEZ account.'
+                : 'Daftar akun PhotoEZ untuk mendapatkan Trial 3 Hari.'}
             </p>
           </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
+            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -160,71 +132,72 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             {mode === 'register' && (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">
-                    Nama Lengkap
+                  <label className="block text-xs font-semibold text-[#334155] mb-1.5">
+                    Full Name
                   </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Budi Santoso"
-                      className="w-full pl-10 pr-4 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#22B573]"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Budi Santoso"
+                    className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-sm text-[#17212B] focus:outline-none focus:bg-white focus:border-[#22B573] transition-colors"
+                  />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">
-                    Nama Bisnis / Studio Photobooth
+                  <label className="block text-xs font-semibold text-[#334155] mb-1.5">
+                    Business / Studio Name
                   </label>
-                  <div className="relative">
-                    <Building2 className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={businessName}
-                      onChange={(e) => setBusinessName(e.target.value)}
-                      placeholder="E-Zi Photobooth Jakarta"
-                      className="w-full pl-10 pr-4 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#22B573]"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder="PhotoEZ Studio Jakarta"
+                    className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-sm text-[#17212B] focus:outline-none focus:bg-white focus:border-[#22B573] transition-colors"
+                  />
                 </div>
               </>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">
-                Alamat Email
+              <label className="block text-xs font-semibold text-[#334155] mb-1.5">
+                Email Address
               </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nama@studio.com"
-                  className="w-full pl-10 pr-4 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#22B573]"
-                />
-              </div>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="owner@photoez.id"
+                className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-sm text-[#17212B] focus:outline-none focus:bg-white focus:border-[#22B573] transition-colors"
+              />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">
-                Kata Sandi
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-[#334155]">
+                  Password
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => fillDemo('superadmin')}
+                    className="text-[11px] font-semibold text-[#22B573] hover:text-[#15945A] cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-10 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#22B573]"
+                  className="w-full pl-3.5 pr-10 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-sm text-[#17212B] focus:outline-none focus:bg-white focus:border-[#22B573] transition-colors"
                 />
                 <button
                   type="button"
@@ -236,10 +209,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
             </div>
 
+            {mode === 'login' && (
+              <label className="flex items-center gap-2 text-xs text-[#475569] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded accent-[#22B573] cursor-pointer"
+                />
+                <span>Remember me for 30 days</span>
+              </label>
+            )}
+
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-xl bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+              className="w-full py-2.5 rounded-lg bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-sm shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -248,34 +233,66 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               ) : (
                 <UserPlus className="w-4 h-4" />
               )}
-              <span>{mode === 'login' ? 'Masuk ke Dashboard' : 'Daftar Sekarang'}</span>
+              <span>{mode === 'login' ? 'Sign In' : 'Create Account'}</span>
             </button>
           </form>
 
-          {/* Quick Demo Credentials */}
-          <div className="mt-6 pt-5 border-t border-gray-100 dark:border-slate-700/80">
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2.5 text-center">
-              Akses Cepat Akun Demo
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => fillDemo('superadmin')}
-                className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>Super Admin</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('tenant')}
-                className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Tenant Studio</span>
-              </button>
-            </div>
+          {/* Toggle Login / Register Link */}
+          <div className="mt-6 text-center text-xs text-[#6B7280]">
+            {mode === 'login' ? (
+              <>
+                Don&apos;t have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                  }}
+                  className="font-bold text-[#22B573] hover:text-[#15945A] cursor-pointer"
+                >
+                  Create account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                  }}
+                  className="font-bold text-[#22B573] hover:text-[#15945A] cursor-pointer"
+                >
+                  Sign In
+                </button>
+              </>
+            )}
           </div>
+        </div>
+      </div>
+
+      {/* Bottom Floating Demo Credentials Box (Invenza Style) */}
+      <div className="mt-5 w-full max-w-[420px] rounded-xl bg-[#E6F6EE]/90 border border-[#22B573]/25 px-5 py-3.5 text-center shadow-sm">
+        <div className="text-[11px] font-bold text-[#15945A] flex items-center justify-center gap-1.5 mb-2">
+          <KeyRound className="w-3.5 h-3.5" />
+          <span>Demo Credentials (Klik untuk isi otomatis)</span>
+        </div>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-[11px] text-[#334155]">
+          <button
+            type="button"
+            onClick={() => fillDemo('superadmin')}
+            className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#22B573]/20 transition-all cursor-pointer"
+          >
+            Owner: <b>owner@photoez.id</b> / <b>admin123</b>
+          </button>
+          <button
+            type="button"
+            onClick={() => fillDemo('tenant')}
+            className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#22B573]/20 transition-all cursor-pointer"
+          >
+            Tenant: <b>demo@photoez.id</b> / <b>demo123</b>
+          </button>
         </div>
       </div>
     </div>

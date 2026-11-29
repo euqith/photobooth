@@ -1,0 +1,52 @@
+{
+  "users": [
+    {
+      "id": "usr_super_owner",
+      "email": "owner@photoez.id",
+      "name": "Owner PhotoEZ",
+      "businessName": "PhotoEZ HQ",
+      "role": "SUPER_ADMIN",
+      "passwordHash": "557484f0f24fe0b42d3079fcd83c0b20:c7d298dbccf35747d44af826a28da30aed23f5051682e1b4b86410153d733020ada7b05a659bfaa5606091052e5baeb5516f62335ca81db0b50c4da16c82e2d9",
+      "createdAt": 1795936118166
+    },
+    {
+      "id": "usr_demo_tenant",
+      "email": "demo@photoez.id",
+      "name": "Studio Demo",
+      "businessName": "PhotoEZ Studio Jakarta",
+      "role": "TENANT_ADMIN",
+      "passwordHash": "fcc4dd8e4bb8716922d6516aafe81580:2012940ad372e4a82c1e2bdd6924f0633b616eb8e8f360045b298006c92fc489fc9d4a33423699d1a59270197ba445dba009e7f0d44641cd102f371db4658d50",
+      "createdAt": 1795936118166
+    }
+  ],
+  "subscriptions": [
+    {
+      "userId": "usr_super_owner",
+      "status": "ACTIVE",
+      "planName": "Owner Master (Lifetime)",
+      "maxDevices": 999,
+      "expiresAt": null,
+      "updatedAt": 1795936118166
+    },
+    {
+      "userId": "usr_demo_tenant",
+      "status": "ACTIVE",
+      "planName": "Monthly Pro (30 Hari)",
+      "maxDevices": 2,
+      "expiresAt": 1798528118166,
+      "updatedAt": 1795936118166
+    }
+  ],
+  "licenses": [
+    {
+      "licenseKey": "PEZ-LIC-DEMO-2026-0001",
+      "userId": "usr_demo_tenant",
+      "machineFingerprint": null,
+      "deviceName": null,
+      "boundAt": null,
+      "lastHeartbeatAt": null,
+      "isActive": true,
+      "createdAt": 1795936118166
+    }
+  ]
+}

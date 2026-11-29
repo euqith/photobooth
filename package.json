@@ -7,7 +7,7 @@
     "build:templates": "tsx scripts/preprocess_templates.ts",
     "build:renderer": "vite build",
     "build:cloud-renderer": "cross-env VITE_APP_MODE=cloud vite build",
-    "build:main": "tsc -p tsconfig.json",
+    "build:main": "tsc -p tsconfig.server.json",
     "build:cloud": "npm run build:cloud-renderer && npm run build:main",
     "start:cloud": "cross-env CLOUD_MODE=true node dist/cloud/server.js",
     "build:win": "npm run build:renderer && npm run build:main && electron-builder --win --x64",
