@@ -183,7 +183,7 @@ export class MacGphotoProvider implements ICameraProvider {
     }
   }
 
-  async capturePhoto(targetPath: string): Promise<CaptureResult> {
+  async capturePhoto(targetPath: string, onShutterCue?: () => void): Promise<CaptureResult> {
     const start = Date.now();
     await this.stopLiveView(false);
     await this.killMacPtpDaemons();
@@ -195,18 +195,54 @@ export class MacGphotoProvider implements ICameraProvider {
 
     let captured = false;
     let lastErr: any = null;
+    let cueFired = false;
+    const fireCueOnce = () => {
+      if (!cueFired) {
+        cueFired = true;
+        onShutterCue?.();
+      }
+    };
 
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        await execFileAsync(
-          GPHOTO_BIN,
-          ['--capture-image-and-download', '--filename', baseName, '--force-overwrite'],
-          {
-            cwd: dir,
-            timeout: 12000,
-            env: EXEC_ENV,
-          }
-        );
+        await new Promise<void>((resolve, reject) => {
+          const proc = spawn(
+            GPHOTO_BIN,
+            ['--capture-image-and-download', '--filename', baseName, '--force-overwrite'],
+            { cwd: dir, env: EXEC_ENV }
+          );
+          let stderrBuf = '';
+          const timer = setTimeout(() => {
+            try { proc.kill('SIGKILL'); } catch {}
+            reject(new Error('Capture timeout (12000ms)'));
+          }, 12000);
+
+          proc.stdout.on('data', (chunk: Buffer) => {
+            const text = chunk.toString('utf-8');
+            if (text.includes('New file is in location') || text.includes('Saving file as')) {
+              fireCueOnce();
+            }
+          });
+
+          proc.stderr.on('data', (chunk: Buffer) => {
+            stderrBuf += chunk.toString('utf-8');
+          });
+
+          proc.on('error', (err) => {
+            clearTimeout(timer);
+            reject(err);
+          });
+
+          proc.on('close', (code) => {
+            clearTimeout(timer);
+            if (code === 0) {
+              fireCueOnce();
+              resolve();
+            } else {
+              reject(new Error(stderrBuf.trim() || `gphoto2 exited with code ${code}`));
+            }
+          });
+        });
         captured = true;
         break;
       } catch (err: any) {

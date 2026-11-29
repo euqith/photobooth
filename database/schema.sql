@@ -57,3 +57,9 @@ CREATE TABLE IF NOT EXISTS synced_sessions (
   INDEX idx_sess_user (user_id),
   INDEX idx_sess_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tenant_settings (
+  user_id VARCHAR(64) PRIMARY KEY,
+  settings_json LONGTEXT NOT NULL,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

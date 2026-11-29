@@ -88,8 +88,9 @@ export class MockCameraProvider implements ICameraProvider {
     }
   }
 
-  async capturePhoto(targetPath: string): Promise<CaptureResult> {
+  async capturePhoto(targetPath: string, onShutterCue?: () => void): Promise<CaptureResult> {
     const start = Date.now();
+    onShutterCue?.();
     // Simulate shutter delay
     await new Promise((resolve) => setTimeout(resolve, 500));
 

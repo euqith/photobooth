@@ -19,7 +19,7 @@ export interface ICameraProvider {
   initialize(): Promise<CameraHealth>;
   startLiveView(onFrame: (jpegBuffer: Buffer) => void): Promise<void>;
   stopLiveView(): Promise<void>;
-  capturePhoto(targetPath: string): Promise<CaptureResult>;
+  capturePhoto(targetPath: string, onShutterCue?: () => void): Promise<CaptureResult>;
   getHealth(): Promise<CameraHealth>;
   resetConnection(): Promise<void>;
   dispose(): Promise<void>;

@@ -145,6 +145,13 @@ export class SaasManager {
         INDEX idx_sess_created (created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS tenant_settings (
+        user_id VARCHAR(64) PRIMARY KEY,
+        settings_json LONGTEXT NOT NULL,
+        updated_at BIGINT NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
   }
 
   private async seedMysqlDefaultsIfEmpty() {
@@ -1081,5 +1088,43 @@ export class SaasManager {
       ]
     );
     return { storedIn: 'mysql' };
+  }
+
+  public async getTenantSettings(userId: string = 'default'): Promise<any | null> {
+    await this.ready();
+    if (!this.pool) return null;
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+      'SELECT settings_json AS settingsJson FROM tenant_settings WHERE user_id = ? LIMIT 1',
+      [userId]
+    );
+    if (rows.length > 0 && rows[0].settingsJson) {
+      try {
+        return JSON.parse(rows[0].settingsJson);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  public async saveTenantSettings(userId: string = 'default', settings: any): Promise<void> {
+    await this.ready();
+    if (!this.pool) return;
+    await this.pool.query(
+      `INSERT INTO tenant_settings (user_id, settings_json, updated_at)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = VALUES(updated_at)`,
+      [userId, JSON.stringify(settings), Date.now()]
+    );
+  }
+
+  public async getSyncedSessions(userId?: string): Promise<any[]> {
+    await this.ready();
+    if (!this.pool) return [];
+    const query = userId
+      ? 'SELECT * FROM synced_sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 100'
+      : 'SELECT * FROM synced_sessions ORDER BY created_at DESC LIMIT 100';
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>(query, userId ? [userId] : []);
+    return rows;
   }
 }

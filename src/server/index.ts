@@ -115,6 +115,17 @@ app.post('/api/admin/settings', (req, res) => {
     printerService.setPrinterName(updated.printerName);
   }
   io.emit('admin:printerStatus', printerService.getStatus());
+
+  // Push settings to Cloud Hosting Dashboard if CLOUD_API_URL is configured
+  const cloudUrl = process.env.CLOUD_API_URL;
+  if (cloudUrl) {
+    fetch(`${cloudUrl.replace(/\/$/, '')}/api/admin/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    }).catch(() => {});
+  }
+
   res.json({ success: true, settings: updated, printer: printerService.getStatus() });
 });
 
@@ -913,6 +924,21 @@ export function startServer(port: number = Number(PORT)): Promise<number> {
       });
       // Pre-warm DNS & HTTPS connection pool to Midtrans Sandbox to eliminate first-touch latency
       fetch('https://api.sandbox.midtrans.com/v2/token', { method: 'HEAD' }).catch(() => {});
+
+      // Pull latest settings from Cloud Hosting Dashboard if CLOUD_API_URL is configured
+      const cloudUrl = process.env.CLOUD_API_URL;
+      if (cloudUrl) {
+        fetch(`${cloudUrl.replace(/\/$/, '')}/api/admin/settings`)
+          .then((r) => r.json())
+          .then((data: any) => {
+            if (data?.success && data.settings) {
+              settingsManager.updateSettings(data.settings);
+              console.log('[Sync] Pulled latest settings from Cloud Dashboard.');
+            }
+          })
+          .catch(() => {});
+      }
+
       resolve(port);
     });
   });

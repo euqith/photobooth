@@ -108,7 +108,7 @@ export class CameraManager {
     }
   }
 
-  public async capturePhoto(targetPath: string): Promise<CaptureResult> {
+  public async capturePhoto(targetPath: string, onShutterCue?: () => void): Promise<CaptureResult> {
     if (this.isBusy) {
       throw new Error('Camera is currently busy with another operation.');
     }
@@ -118,7 +118,7 @@ export class CameraManager {
     try {
       // Ensure Live View is paused/drained before sending capture command
       await this.provider.stopLiveView();
-      const result = await this.provider.capturePhoto(targetPath);
+      const result = await this.provider.capturePhoto(targetPath, onShutterCue);
       return result;
     } finally {
       this.isBusy = false;

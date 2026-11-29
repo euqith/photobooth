@@ -365,7 +365,6 @@ export class SessionManager {
     if (!this.currentSession) return;
 
     this.currentSession.state = 'CAPTURING';
-    this.io.emit('session:flash'); // White Screen Flash cue
     this.broadcastState();
 
     const poseNum = this.currentSession.currentPose + 1;
@@ -373,7 +372,9 @@ export class SessionManager {
     const photoPath = path.join(sessionDir, `pose_${poseNum}.jpg`);
 
     try {
-      await this.cameraManager.capturePhoto(photoPath);
+      await this.cameraManager.capturePhoto(photoPath, () => {
+        this.io.emit('session:flash'); // White Screen Flash synced to physical shutter
+      });
       this.currentSession.capturedPhotos[this.currentSession.currentPose] = photoPath;
 
       // Transition to Quick Review (3s preview with retake option)

@@ -5,6 +5,9 @@ import path from 'path';
 import fs from 'fs';
 import { createSaasRouter } from '../server/saas/saasRoutes';
 import { SaasManager } from '../server/saas/saasManager';
+import { SettingsManager } from '../server/config/settingsManager';
+import { TemplateInspectorService } from '../server/template/templateInspector';
+import { PaymentManager } from '../server/payment/paymentManager';
 
 process.env.CLOUD_MODE = 'true';
 
@@ -12,16 +15,19 @@ const app = express();
 const PORT = Number(process.env.PORT || 4000);
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
+
+const saasManager = SaasManager.getInstance();
+const settingsManager = SettingsManager.getInstance();
+const paymentManager = PaymentManager.getInstance();
 
 // Health check endpoint for Hosting / Load Balancer
 app.get('/api/health', async (_req, res) => {
-  const saas = SaasManager.getInstance();
-  await saas.ready();
+  await saasManager.ready();
   res.json({
     ok: true,
     app: 'PhotoEZ Cloud Portal',
-    database: saas.isUsingMysql() ? 'mysql' : 'local_json_fallback',
+    database: saasManager.isUsingMysql() ? 'mysql' : 'local_json_fallback',
     timestamp: Date.now(),
   });
 });
@@ -29,10 +35,122 @@ app.get('/api/health', async (_req, res) => {
 // Mount SaaS Auth, Licensing, Super-Admin, Cloud Sync & Retention APIs
 app.use('/api/v1', createSaasRouter());
 
-// Serve static templates for Landing Page showcase
+// ==========================================
+// Cloud Portal Operational Endpoints (Synced with MySQL & Local PC)
+// ==========================================
+app.get('/api/admin/status', (_req, res) => {
+  res.json({
+    camera: { connected: false, model: 'Cloud Portal (Kiosk Terhubung via Sync)', isLiveViewActive: false, temperatureSafe: true, provider: 'cloud' },
+    printer: { connected: false, hardwareConnected: false, name: 'Local Kiosk Printer', mode: 'cloud' },
+    settings: settingsManager.getSettings(),
+    revenue: paymentManager.getDailyRevenue(),
+    localIp: 'Cloud Hosting',
+  });
+});
+
+app.get('/api/admin/settings', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const decoded = token ? saasManager.verifyToken(token) : null;
+    const userId = decoded?.sub || 'default';
+    const mysqlSettings = await saasManager.getTenantSettings(userId);
+    if (mysqlSettings) {
+      return res.json({ success: true, settings: mysqlSettings });
+    }
+    res.json({ success: true, settings: settingsManager.getSettings() });
+  } catch {
+    res.json({ success: true, settings: settingsManager.getSettings() });
+  }
+});
+
+app.post('/api/admin/settings', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const decoded = token ? saasManager.verifyToken(token) : null;
+    const userId = decoded?.sub || 'default';
+    const updated = settingsManager.updateSettings(req.body);
+    await saasManager.saveTenantSettings(userId, updated);
+    res.json({ success: true, settings: updated });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message });
+  }
+});
+
+// Templates API (Exposes all default + uploaded strip templates on Cloud Dashboard)
+app.get('/api/templates', (_req, res) => {
+  res.json(TemplateInspectorService.getAllTemplates().filter((t) => t.isActive !== false));
+});
+
+app.get('/api/admin/templates', (_req, res) => {
+  res.json(TemplateInspectorService.getAllTemplates());
+});
+
+app.post('/api/admin/templates/:id/toggle', (req, res) => {
+  const { isActive } = req.body;
+  const ok = TemplateInspectorService.toggleTemplateActive(req.params.id, !!isActive);
+  if (!ok) return res.status(404).json({ success: false, message: 'Template tidak ditemukan' });
+  res.json({ success: true, templates: TemplateInspectorService.getAllTemplates() });
+});
+
+app.delete('/api/admin/templates/:id', (req, res) => {
+  const ok = TemplateInspectorService.deleteTemplate(req.params.id);
+  if (!ok) return res.status(404).json({ success: false, message: 'Template tidak ditemukan' });
+  res.json({ success: true, templates: TemplateInspectorService.getAllTemplates() });
+});
+
+app.post('/api/admin/templates/rescan', async (_req, res) => {
+  const templates = TemplateInspectorService.getAllTemplates();
+  res.json({ success: true, templates });
+});
+
+app.get('/api/admin/transactions', (_req, res) => {
+  res.json({
+    transactions: paymentManager.getAllTransactions(),
+    stats: paymentManager.getDailyRevenue(),
+    daily: paymentManager.getDailyRevenue(),
+  });
+});
+
+app.get('/api/admin/sessions', async (_req, res) => {
+  const synced = await saasManager.getSyncedSessions();
+  res.json(synced);
+});
+
+app.post('/api/admin/test-midtrans', async (_req, res) => {
+  try {
+    const testOrderId = `TEST-${Date.now().toString(36).toUpperCase()}`;
+    const midtransProvider = paymentManager.getProvider('midtrans');
+    const settings = settingsManager.getSettings().payment;
+    const testAmount = settings.sessionPrice || 35000;
+    const tx = await midtransProvider.createQris(testOrderId, testAmount, 'test-diagnostic');
+    res.json({
+      success: true,
+      message: `Koneksi Midtrans Berhasil! Kode QRIS uji coba dibuat dengan nominal Rp ${testAmount.toLocaleString('id-ID')}.`,
+      orderId: tx.orderId,
+      amount: tx.amount,
+      qrImageUrl: tx.qrImageUrl,
+      qrString: tx.qrString,
+      qrCodeUrl: tx.qrCodeUrl,
+    });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || 'Gagal menghubungi Midtrans API' });
+  }
+});
+
+// Serve static templates & public assets
+const publicDir = path.resolve(__dirname, '../../public');
+if (fs.existsSync(publicDir)) {
+  app.use(express.static(publicDir));
+}
 const templateDir = path.resolve(__dirname, '../../template');
 if (fs.existsSync(templateDir)) {
   app.use('/template', express.static(templateDir));
+}
+const outputDir = path.resolve(__dirname, '../../output');
+if (fs.existsSync(outputDir)) {
+  app.use('/output', express.static(outputDir));
 }
 
 // Serve built Cloud Frontend (dist/cloud-renderer or dist/renderer)
@@ -56,11 +174,10 @@ app.use((req, res, next) => {
 });
 
 async function bootstrap() {
-  const saas = SaasManager.getInstance();
-  await saas.ready();
+  await saasManager.ready();
   app.listen(PORT, () => {
     console.log(`[PhotoEZ Cloud] Server running on port ${PORT}`);
-    console.log(`[PhotoEZ Cloud] Database driver: ${saas.isUsingMysql() ? 'MySQL' : 'Local JSON Fallback'}`);
+    console.log(`[PhotoEZ Cloud] Database driver: ${saasManager.isUsingMysql() ? 'MySQL' : 'Local JSON Fallback'}`);
   });
 }
 
