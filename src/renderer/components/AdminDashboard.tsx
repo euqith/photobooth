@@ -2147,8 +2147,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onChange={(e) => setTemplatePoseCount(parseInt(e.target.value) || 3)}
                           className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-pink-500 cursor-pointer"
                         >
-                          <option value={3}>3 Pose (Standar 3 Kotak per strip)</option>
-                          <option value={4}>4 Pose (4 Kotak per strip)</option>
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                            <option key={num} value={num}>
+                              {num} Pose {num === 3 ? '(Standar 3 Kotak per strip)' : `(${num} Kotak per strip)`}
+                            </option>
+                          ))}
                         </select>
                       </div>
                     </div>

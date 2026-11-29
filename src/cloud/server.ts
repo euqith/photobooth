@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import { createSaasRouter } from '../server/saas/saasRoutes';
 import { SaasManager } from '../server/saas/saasManager';
 import { SettingsManager } from '../server/config/settingsManager';
@@ -79,12 +80,60 @@ app.post('/api/admin/settings', async (req, res) => {
 });
 
 // Templates API (Exposes all default + uploaded strip templates on Cloud Dashboard)
-app.get('/api/templates', (_req, res) => {
-  res.json(TemplateInspectorService.getAllTemplates().filter((t) => t.isActive !== false));
+app.get('/api/templates', (req, res) => {
+  const includeAll = req.query.all === 'true' || req.query.includeInactive === 'true';
+  const all = TemplateInspectorService.getAllTemplates();
+  if (includeAll) return res.json(all);
+  res.json(all.filter((t) => t.isActive !== false));
+});
+
+app.get('/api/templates/:id/preview', (req, res) => {
+  const { id } = req.params;
+  const manifest = TemplateInspectorService.getManifest();
+  const tpl = manifest[id];
+  const filename = tpl?.filename || `${id}.png`;
+
+  const candidatePaths = [
+    path.resolve(__dirname, '../../public/templates', filename),
+    path.resolve(process.cwd(), 'public/templates', filename),
+    path.resolve(__dirname, '../../template', filename),
+    path.resolve(process.cwd(), 'template', filename),
+    path.resolve(__dirname, '../../public/templates', `${id}.png`),
+  ];
+
+  for (const p of candidatePaths) {
+    if (fs.existsSync(p)) {
+      return res.sendFile(p);
+    }
+  }
+  res.status(404).send('Template preview not found');
 });
 
 app.get('/api/admin/templates', (_req, res) => {
   res.json(TemplateInspectorService.getAllTemplates());
+});
+
+app.post('/api/admin/templates/upload', async (req, res) => {
+  try {
+    const { title, poseCount, imageBase64 } = req.body;
+    if (!imageBase64) {
+      return res.status(400).json({ success: false, error: 'Gambar PNG wajib disertakan' });
+    }
+    const templateId = 'custom_' + Date.now();
+    const tempPath = path.join(os.tmpdir(), `${templateId}.png`);
+    const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+    fs.writeFileSync(tempPath, Buffer.from(cleanBase64, 'base64'));
+    const meta = await TemplateInspectorService.processAndSaveTemplate(
+      templateId,
+      title || 'Custom Template',
+      tempPath,
+      Number(poseCount) || 3
+    );
+    try { fs.unlinkSync(tempPath); } catch {}
+    res.json({ success: true, template: meta, templates: TemplateInspectorService.getAllTemplates() });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Gagal mengunggah template' });
+  }
 });
 
 app.post('/api/admin/templates/:id/toggle', (req, res) => {
