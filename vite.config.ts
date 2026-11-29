@@ -30,7 +30,10 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: path.resolve(__dirname, 'dist/renderer'),
+    outDir: path.resolve(
+      __dirname,
+      process.env.VITE_APP_MODE === 'cloud' ? 'dist/cloud-renderer' : 'dist/renderer'
+    ),
     emptyOutDir: true,
   },
 });

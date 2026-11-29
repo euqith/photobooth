@@ -1,0 +1,101 @@
+import { app, BrowserWindow, protocol, net, Menu } from 'electron';
+import path from 'path';
+import { startServer } from '../server/index';
+let mainWindow = null;
+const isDev = process.env.NODE_ENV !== 'production';
+// Epic 10.2: Hardware GPU Acceleration flags for smooth 60fps video & Live View on i5 Gen 6
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// Epic 10.2: Single-Instance Lock so app never opens multiple copies
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+    app.quit();
+}
+else {
+    app.on('second-instance', () => {
+        if (mainWindow) {
+            if (mainWindow.isMinimized())
+                mainWindow.restore();
+            mainWindow.focus();
+        }
+    });
+}
+async function createWindow() {
+    // Start embedded Express + Socket.io server on port 4000
+    await startServer(4000);
+    // Epic 10.1: Disable default menu bar in Kiosk mode
+    if (!isDev) {
+        Menu.setApplicationMenu(null);
+    }
+    mainWindow = new BrowserWindow({
+        width: 1280,
+        height: 800,
+        fullscreen: !isDev,
+        kiosk: !isDev,
+        frame: isDev,
+        autoHideMenuBar: true,
+        backgroundColor: '#0F1117',
+        webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            webSecurity: true,
+        },
+    });
+    // Touchscreen optimizations: disable pinch-to-zoom in kiosk mode
+    mainWindow.webContents.setVisualZoomLevelLimits(1, 1);
+    // Epic 10.1: Block unauthorized external navigations
+    mainWindow.webContents.on('will-navigate', (e, url) => {
+        if (!url.startsWith('http://localhost') && !url.startsWith('http://127.0.0.1') && !url.startsWith('file://')) {
+            e.preventDefault();
+        }
+    });
+    // Epic 10.1: Block dangerous OS/Browser shortcuts in Kiosk production mode
+    if (!isDev) {
+        mainWindow.webContents.on('before-input-event', (event, input) => {
+            const isControlOrCmd = input.control || input.meta;
+            const key = input.key.toLowerCase();
+            const blockedCtrlKeys = ['r', 'w', 'i', 'u'];
+            if (key === 'f5' ||
+                key === 'f11' ||
+                (input.alt && key === 'f4') ||
+                (isControlOrCmd && blockedCtrlKeys.includes(key))) {
+                event.preventDefault();
+            }
+        });
+    }
+    // Epic 10.2: Watchdog Auto-Recovery if renderer process crashes
+    mainWindow.webContents.on('render-process-gone', (_event, details) => {
+        console.error('[Watchdog] Renderer process gone:', details.reason);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.reload();
+        }
+    });
+    if (isDev) {
+        mainWindow.loadURL('http://localhost:5173');
+    }
+    else {
+        mainWindow.loadURL('http://localhost:4000');
+    }
+    mainWindow.on('closed', () => {
+        mainWindow = null;
+    });
+}
+// Register custom media:// protocol to safely stream local captured files without CSP errors
+app.whenReady().then(() => {
+    protocol.handle('media', (request) => {
+        const filePath = request.url.replace('media://', '');
+        return net.fetch(`file://${path.resolve(filePath)}`);
+    });
+    if (gotTheLock) {
+        createWindow();
+    }
+    app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0 && gotTheLock)
+            createWindow();
+    });
+});
+app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+        app.quit();
+    }
+});

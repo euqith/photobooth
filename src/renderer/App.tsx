@@ -49,21 +49,21 @@ export const App: React.FC = () => {
     machineFingerprint: string;
   }>({ allowed: true, machineFingerprint: '' });
 
+  const isCloudBuild = import.meta.env.VITE_APP_MODE === 'cloud';
+
   const initialView = (): PortalView => {
-    if (typeof window === 'undefined') return 'kiosk';
+    if (typeof window === 'undefined') return isCloudBuild ? 'landing' : 'kiosk';
     const p = window.location.pathname;
     const s = window.location.search;
     if (p.startsWith('/admin') || s.includes('admin=true') || window.location.hash.includes('admin')) {
       return localStorage.getItem('photoez_token') ? 'admin' : 'auth';
     }
     if (p.startsWith('/landing') || s.includes('landing=true')) return 'landing';
-    if (p.startsWith('/login')) {
+    if (p.startsWith('/login') || p.startsWith('/register')) {
       return 'auth';
     }
-    if (p.startsWith('/register')) {
-      return 'auth';
-    }
-    return 'kiosk';
+    if (p.startsWith('/kiosk') || s.includes('kiosk=true')) return 'kiosk';
+    return isCloudBuild ? 'landing' : 'kiosk';
   };
 
   const [portalView, setPortalView] = useState<PortalView>(initialView);

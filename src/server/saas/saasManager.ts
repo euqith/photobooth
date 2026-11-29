@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
+import mysql from 'mysql2/promise';
 import {
   UserAccount,
   UserRole,
@@ -28,6 +29,8 @@ export class SaasManager {
   private dbPath: string;
   private localLicensePath: string;
   private db: SaasDatabase;
+  private pool: mysql.Pool | null = null;
+  private initPromise: Promise<void>;
 
   private constructor() {
     const configDir = path.join(process.cwd(), 'config');
@@ -36,8 +39,8 @@ export class SaasManager {
     }
     this.dbPath = path.join(configDir, 'saas_db.json');
     this.localLicensePath = path.join(configDir, 'license.json');
-    this.db = this.loadDb();
-    this.seedDefaultsIfEmpty();
+    this.db = this.loadLocalDb();
+    this.initPromise = this.initialize();
   }
 
   public static getInstance(): SaasManager {
@@ -47,7 +50,166 @@ export class SaasManager {
     return SaasManager.instance;
   }
 
-  private loadDb(): SaasDatabase {
+  private async initialize() {
+    if (process.env.MYSQL_HOST || process.env.DATABASE_URL) {
+      try {
+        this.pool = process.env.DATABASE_URL
+          ? mysql.createPool(process.env.DATABASE_URL)
+          : mysql.createPool({
+              host: process.env.MYSQL_HOST,
+              port: Number(process.env.MYSQL_PORT || 3306),
+              user: process.env.MYSQL_USER || 'root',
+              password: process.env.MYSQL_PASSWORD || '',
+              database: process.env.MYSQL_DATABASE || 'photoez_saas',
+              waitForConnections: true,
+              connectionLimit: 10,
+            });
+
+        await this.ensureMysqlSchema();
+        await this.seedMysqlDefaultsIfEmpty();
+        console.log('[SaasManager] Connected to MySQL Database successfully.');
+      } catch (err) {
+        console.error('[SaasManager] MySQL connection failed, falling back to local JSON:', err);
+        this.pool = null;
+        this.seedLocalDefaultsIfEmpty();
+      }
+    } else {
+      this.seedLocalDefaultsIfEmpty();
+    }
+
+    // Ensure local kiosk has an initial demo pairing if running on local Kiosk PC without license.json
+    if (!fs.existsSync(this.localLicensePath) && !process.env.CLOUD_MODE) {
+      try {
+        await this.activateLocalLicense('PEZ-LIC-DEMO-2026-0001', os.hostname());
+      } catch {
+        // ignore if demo key already bound or not seeded
+      }
+    }
+  }
+
+  public async ready() {
+    await this.initPromise;
+  }
+
+  public isUsingMysql(): boolean {
+    return this.pool !== null;
+  }
+
+  private async ensureMysqlSchema() {
+    if (!this.pool) return;
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id VARCHAR(64) PRIMARY KEY,
+        email VARCHAR(191) NOT NULL UNIQUE,
+        name VARCHAR(191) NOT NULL,
+        business_name VARCHAR(191) NOT NULL,
+        role ENUM('SUPER_ADMIN', 'TENANT_ADMIN') NOT NULL DEFAULT 'TENANT_ADMIN',
+        password_hash VARCHAR(255) NOT NULL,
+        created_at BIGINT NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS subscriptions (
+        user_id VARCHAR(64) PRIMARY KEY,
+        status ENUM('TRIAL', 'ACTIVE', 'EXPIRED', 'SUSPENDED', 'PAUSED') NOT NULL DEFAULT 'TRIAL',
+        plan_name VARCHAR(191) NOT NULL,
+        max_devices INT NOT NULL DEFAULT 1,
+        expires_at BIGINT NULL,
+        paused_at BIGINT NULL,
+        remaining_ms_when_paused BIGINT NULL,
+        updated_at BIGINT NOT NULL,
+        CONSTRAINT fk_sub_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS device_licenses (
+        license_key VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        machine_fingerprint VARCHAR(128) NULL,
+        device_name VARCHAR(191) NULL,
+        bound_at BIGINT NULL,
+        last_heartbeat_at BIGINT NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at BIGINT NOT NULL,
+        INDEX idx_lic_user (user_id),
+        CONSTRAINT fk_lic_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS synced_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NULL,
+        license_key VARCHAR(64) NULL,
+        template_id VARCHAR(64) NOT NULL,
+        color_filter VARCHAR(32) NOT NULL DEFAULT 'original',
+        pose_count INT NOT NULL DEFAULT 3,
+        amount INT NOT NULL DEFAULT 0,
+        voucher_code VARCHAR(64) NULL,
+        payment_status VARCHAR(32) NOT NULL DEFAULT 'PAID',
+        strip_url TEXT NULL,
+        boomerang_url TEXT NULL,
+        created_at BIGINT NOT NULL,
+        media_purged_at BIGINT NULL,
+        INDEX idx_sess_user (user_id),
+        INDEX idx_sess_created (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+  }
+
+  private async seedMysqlDefaultsIfEmpty() {
+    if (!this.pool) return;
+    const [rows] = await this.pool.query<mysql.RowDataPacket[]>('SELECT COUNT(*) AS cnt FROM users');
+    if ((rows[0]?.cnt || 0) > 0) return;
+
+    const now = Date.now();
+    const superAdminId = 'usr_super_owner';
+    const demoTenantId = 'usr_demo_tenant';
+
+    await this.pool.query(
+      'INSERT INTO users (id, email, name, business_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)',
+      [
+        superAdminId,
+        'owner@photoez.id',
+        'Owner PhotoEZ',
+        'PhotoEZ HQ',
+        'SUPER_ADMIN',
+        this.hashPassword('admin123'),
+        now,
+        demoTenantId,
+        'demo@photoez.id',
+        'Studio Demo',
+        'PhotoEZ Studio Jakarta',
+        'TENANT_ADMIN',
+        this.hashPassword('demo123'),
+        now,
+      ]
+    );
+
+    await this.pool.query(
+      'INSERT INTO subscriptions (user_id, status, plan_name, max_devices, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)',
+      [
+        superAdminId,
+        'ACTIVE',
+        'Owner Master (Lifetime)',
+        999,
+        null,
+        now,
+        demoTenantId,
+        'ACTIVE',
+        'Monthly Pro (30 Hari)',
+        2,
+        now + 30 * DAY_MS,
+        now,
+      ]
+    );
+
+    await this.pool.query(
+      'INSERT INTO device_licenses (license_key, user_id, is_active, created_at) VALUES (?, ?, 1, ?)',
+      ['PEZ-LIC-DEMO-2026-0001', demoTenantId, now]
+    );
+  }
+
+  private loadLocalDb(): SaasDatabase {
     try {
       if (fs.existsSync(this.dbPath)) {
         const raw = fs.readFileSync(this.dbPath, 'utf-8');
@@ -64,12 +226,72 @@ export class SaasManager {
     return { users: [], subscriptions: [], licenses: [] };
   }
 
-  private saveDb() {
+  private saveLocalDb() {
     try {
       fs.writeFileSync(this.dbPath, JSON.stringify(this.db, null, 2));
     } catch (err) {
       console.error('[SaasManager] Failed to save saas_db.json:', err);
     }
+  }
+
+  private seedLocalDefaultsIfEmpty() {
+    if (this.db.users.length > 0) return;
+    const now = Date.now();
+    const superAdminId = 'usr_super_owner';
+    const demoTenantId = 'usr_demo_tenant';
+
+    this.db.users.push(
+      {
+        id: superAdminId,
+        email: 'owner@photoez.id',
+        name: 'Owner PhotoEZ',
+        businessName: 'PhotoEZ HQ',
+        role: 'SUPER_ADMIN',
+        passwordHash: this.hashPassword('admin123'),
+        createdAt: now,
+      },
+      {
+        id: demoTenantId,
+        email: 'demo@photoez.id',
+        name: 'Studio Demo',
+        businessName: 'PhotoEZ Studio Jakarta',
+        role: 'TENANT_ADMIN',
+        passwordHash: this.hashPassword('demo123'),
+        createdAt: now,
+      }
+    );
+
+    this.db.subscriptions.push(
+      {
+        userId: superAdminId,
+        status: 'ACTIVE',
+        planName: 'Owner Master (Lifetime)',
+        maxDevices: 999,
+        expiresAt: null,
+        updatedAt: now,
+      },
+      {
+        userId: demoTenantId,
+        status: 'ACTIVE',
+        planName: 'Monthly Pro (30 Hari)',
+        maxDevices: 2,
+        expiresAt: now + 30 * DAY_MS,
+        updatedAt: now,
+      }
+    );
+
+    this.db.licenses.push({
+      licenseKey: 'PEZ-LIC-DEMO-2026-0001',
+      userId: demoTenantId,
+      machineFingerprint: null,
+      deviceName: null,
+      boundAt: null,
+      lastHeartbeatAt: null,
+      isActive: true,
+      createdAt: now,
+    });
+
+    this.saveLocalDb();
   }
 
   private hashPassword(password: string): string {
@@ -98,7 +320,7 @@ export class SaasManager {
         name: user.name,
         businessName: user.businessName,
         iat: Math.floor(Date.now() / 1000),
-        exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60, // 7 days
+        exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60,
       })
     ).toString('base64url');
     const signature = crypto
@@ -153,96 +375,19 @@ export class SaasManager {
     return crypto.createHash('sha256').update(raw).digest('hex').slice(0, 24).toUpperCase();
   }
 
-  private seedDefaultsIfEmpty() {
-    let changed = false;
-    if (this.db.users.length === 0) {
-      const now = Date.now();
-      const superAdminId = 'usr_super_owner';
-      const demoTenantId = 'usr_demo_tenant';
-
-      this.db.users.push(
-        {
-          id: superAdminId,
-          email: 'owner@photoez.id',
-          name: 'Owner PhotoEZ',
-          businessName: 'PhotoEZ HQ',
-          role: 'SUPER_ADMIN',
-          passwordHash: this.hashPassword('admin123'),
-          createdAt: now,
-        },
-        {
-          id: demoTenantId,
-          email: 'demo@photoez.id',
-          name: 'Studio Demo',
-          businessName: 'PhotoEZ Studio Jakarta',
-          role: 'TENANT_ADMIN',
-          passwordHash: this.hashPassword('demo123'),
-          createdAt: now,
-        }
-      );
-
-      this.db.subscriptions.push(
-        {
-          userId: superAdminId,
-          status: 'ACTIVE',
-          planName: 'Owner Master (Lifetime)',
-          maxDevices: 999,
-          expiresAt: null,
-          updatedAt: now,
-        },
-        {
-          userId: demoTenantId,
-          status: 'ACTIVE',
-          planName: 'Monthly Pro (30 Hari)',
-          maxDevices: 2,
-          expiresAt: now + 30 * DAY_MS,
-          updatedAt: now,
-        }
-      );
-
-      const demoKey = 'PEZ-LIC-DEMO-2026-0001';
-      this.db.licenses.push({
-        licenseKey: demoKey,
-        userId: demoTenantId,
-        machineFingerprint: null,
-        deviceName: null,
-        boundAt: null,
-        lastHeartbeatAt: null,
-        isActive: true,
-        createdAt: now,
-      });
-
-      changed = true;
-    }
-
-    if (changed) {
-      this.saveDb();
-    }
-
-    // Ensure local kiosk has a valid initial license config if none exists yet (auto-pair demo key so Kiosk works immediately)
-    if (!fs.existsSync(this.localLicensePath)) {
-      const demoLicense = this.db.licenses.find((l) => l.licenseKey === 'PEZ-LIC-DEMO-2026-0001');
-      if (demoLicense) {
-        this.activateLocalLicense('PEZ-LIC-DEMO-2026-0001', os.hostname());
-      }
-    }
-  }
-
   // ==========================================
-  // Auth Methods
+  // Auth Methods (MySQL + Local Fallback)
   // ==========================================
-  public register(params: {
+  public async register(params: {
     email: string;
     password: string;
     name: string;
     businessName: string;
-  }): { user: Omit<UserAccount, 'passwordHash'>; token: string } {
+  }): Promise<{ user: Omit<UserAccount, 'passwordHash'>; token: string }> {
+    await this.ready();
     const email = params.email.trim().toLowerCase();
     if (!email || !params.password || params.password.length < 4) {
       throw new Error('Email dan password (minimal 4 karakter) wajib diisi.');
-    }
-    if (this.db.users.some((u) => u.email.toLowerCase() === email)) {
-      throw new Error('Email sudah terdaftar. Silakan login.');
     }
 
     const now = Date.now();
@@ -256,8 +401,6 @@ export class SaasManager {
       passwordHash: this.hashPassword(params.password),
       createdAt: now,
     };
-
-    // New registrations start in TRIAL (3 days) by default until verified by Super Admin
     const newSub: TenantSubscription = {
       userId,
       status: 'TRIAL',
@@ -266,44 +409,88 @@ export class SaasManager {
       expiresAt: now + 3 * DAY_MS,
       updatedAt: now,
     };
+    const licenseKey = this.generateLicenseKeyString();
 
-    const newKey: DeviceLicense = {
-      licenseKey: this.generateLicenseKeyString(),
-      userId,
-      machineFingerprint: null,
-      deviceName: null,
-      boundAt: null,
-      lastHeartbeatAt: null,
-      isActive: true,
-      createdAt: now,
-    };
-
-    this.db.users.push(newUser);
-    this.db.subscriptions.push(newSub);
-    this.db.licenses.push(newKey);
-    this.saveDb();
+    if (this.pool) {
+      const [existing] = await this.pool.query<mysql.RowDataPacket[]>(
+        'SELECT id FROM users WHERE email = ?',
+        [email]
+      );
+      if (existing.length > 0) {
+        throw new Error('Email sudah terdaftar. Silakan login.');
+      }
+      await this.pool.query(
+        'INSERT INTO users (id, email, name, business_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [newUser.id, newUser.email, newUser.name, newUser.businessName, newUser.role, newUser.passwordHash, now]
+      );
+      await this.pool.query(
+        'INSERT INTO subscriptions (user_id, status, plan_name, max_devices, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [userId, newSub.status, newSub.planName, newSub.maxDevices, newSub.expiresAt, now]
+      );
+      await this.pool.query(
+        'INSERT INTO device_licenses (license_key, user_id, is_active, created_at) VALUES (?, ?, 1, ?)',
+        [licenseKey, userId, now]
+      );
+    } else {
+      if (this.db.users.some((u) => u.email.toLowerCase() === email)) {
+        throw new Error('Email sudah terdaftar. Silakan login.');
+      }
+      this.db.users.push(newUser);
+      this.db.subscriptions.push(newSub);
+      this.db.licenses.push({
+        licenseKey,
+        userId,
+        machineFingerprint: null,
+        deviceName: null,
+        boundAt: null,
+        lastHeartbeatAt: null,
+        isActive: true,
+        createdAt: now,
+      });
+      this.saveLocalDb();
+    }
 
     const { passwordHash: _, ...safeUser } = newUser;
-    return {
-      user: safeUser,
-      token: this.generateToken(safeUser),
-    };
+    return { user: safeUser, token: this.generateToken(safeUser) };
   }
 
-  public login(email: string, password: string): { user: Omit<UserAccount, 'passwordHash'>; token: string } {
+  public async login(
+    email: string,
+    password: string
+  ): Promise<{ user: Omit<UserAccount, 'passwordHash'>; token: string }> {
+    await this.ready();
     const normalized = email.trim().toLowerCase();
-    const user = this.db.users.find((u) => u.email.toLowerCase() === normalized);
+    let user: UserAccount | undefined;
+
+    if (this.pool) {
+      const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+        'SELECT id, email, name, business_name AS businessName, role, password_hash AS passwordHash, created_at AS createdAt FROM users WHERE email = ? LIMIT 1',
+        [normalized]
+      );
+      if (rows.length > 0) {
+        user = rows[0] as unknown as UserAccount;
+      }
+    } else {
+      user = this.db.users.find((u) => u.email.toLowerCase() === normalized);
+    }
+
     if (!user || !this.verifyPassword(password, user.passwordHash)) {
       throw new Error('Email atau kata sandi salah.');
     }
+
     const { passwordHash: _, ...safeUser } = user;
-    return {
-      user: safeUser,
-      token: this.generateToken(safeUser),
-    };
+    return { user: safeUser, token: this.generateToken(safeUser) };
   }
 
-  public getUserById(userId: string): Omit<UserAccount, 'passwordHash'> | null {
+  public async getUserById(userId: string): Promise<Omit<UserAccount, 'passwordHash'> | null> {
+    await this.ready();
+    if (this.pool) {
+      const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+        'SELECT id, email, name, business_name AS businessName, role, created_at AS createdAt FROM users WHERE id = ? LIMIT 1',
+        [userId]
+      );
+      return rows.length > 0 ? (rows[0] as unknown as Omit<UserAccount, 'passwordHash'>) : null;
+    }
     const user = this.db.users.find((u) => u.id === userId);
     if (!user) return null;
     const { passwordHash: _, ...safeUser } = user;
@@ -330,10 +517,13 @@ export class SaasManager {
       };
     }
     if (sub.expiresAt === null) {
-      return { effectiveStatus: sub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE', remainingDays: null, isLifetime: true };
+      return {
+        effectiveStatus: sub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE',
+        remainingDays: null,
+        isLifetime: true,
+      };
     }
-    const now = Date.now();
-    const diff = sub.expiresAt - now;
+    const diff = sub.expiresAt - Date.now();
     if (diff <= 0) {
       return { effectiveStatus: 'EXPIRED', remainingDays: 0, isLifetime: false };
     }
@@ -344,10 +534,32 @@ export class SaasManager {
     };
   }
 
-  public getTenantOverview(userId: string): TenantOverview | null {
-    const user = this.getUserById(userId);
+  public async getTenantOverview(userId: string): Promise<TenantOverview | null> {
+    await this.ready();
+    const user = await this.getUserById(userId);
     if (!user) return null;
-    const sub = this.db.subscriptions.find((s) => s.userId === userId) || {
+
+    let sub: TenantSubscription | undefined;
+    let licenses: DeviceLicense[] = [];
+
+    if (this.pool) {
+      const [subRows] = await this.pool.query<mysql.RowDataPacket[]>(
+        'SELECT user_id AS userId, status, plan_name AS planName, max_devices AS maxDevices, expires_at AS expiresAt, paused_at AS pausedAt, remaining_ms_when_paused AS remainingMsWhenPaused, updated_at AS updatedAt FROM subscriptions WHERE user_id = ? LIMIT 1',
+        [userId]
+      );
+      if (subRows.length > 0) sub = subRows[0] as unknown as TenantSubscription;
+
+      const [licRows] = await this.pool.query<mysql.RowDataPacket[]>(
+        'SELECT license_key AS licenseKey, user_id AS userId, machine_fingerprint AS machineFingerprint, device_name AS deviceName, bound_at AS boundAt, last_heartbeat_at AS lastHeartbeatAt, is_active AS isActive, created_at AS createdAt FROM device_licenses WHERE user_id = ?',
+        [userId]
+      );
+      licenses = licRows.map((r) => ({ ...r, isActive: !!r.isActive })) as unknown as DeviceLicense[];
+    } else {
+      sub = this.db.subscriptions.find((s) => s.userId === userId);
+      licenses = this.db.licenses.filter((l) => l.userId === userId);
+    }
+
+    const effectiveSub = sub || {
       userId,
       status: 'EXPIRED' as SubscriptionStatus,
       planName: 'Unassigned',
@@ -355,24 +567,63 @@ export class SaasManager {
       expiresAt: Date.now(),
       updatedAt: Date.now(),
     };
-    const { effectiveStatus, remainingDays, isLifetime } = this.computeEffectiveSubscription(sub);
-    const licenses = this.db.licenses.filter((l) => l.userId === userId);
+    const { effectiveStatus, remainingDays, isLifetime } = this.computeEffectiveSubscription(effectiveSub);
+
     return {
       user,
-      subscription: { ...sub, status: effectiveStatus },
+      subscription: { ...effectiveSub, status: effectiveStatus },
       licenses,
       remainingDays,
       isLifetime,
     };
   }
 
-  public getAllTenantsOverview(): TenantOverview[] {
-    return this.db.users
-      .map((u) => this.getTenantOverview(u.id))
-      .filter((t): t is TenantOverview => t !== null);
+  public async getAllTenantsOverview(): Promise<TenantOverview[]> {
+    await this.ready();
+    let userIds: string[] = [];
+    if (this.pool) {
+      const [rows] = await this.pool.query<mysql.RowDataPacket[]>('SELECT id FROM users ORDER BY created_at DESC');
+      userIds = rows.map((r) => r.id);
+    } else {
+      userIds = this.db.users.map((u) => u.id);
+    }
+    const results = await Promise.all(userIds.map((id) => this.getTenantOverview(id)));
+    return results.filter((t): t is TenantOverview => t !== null);
   }
 
-  public updateTenantSubscription(
+  private async upsertSubscription(sub: TenantSubscription) {
+    if (this.pool) {
+      await this.pool.query(
+        `INSERT INTO subscriptions (user_id, status, plan_name, max_devices, expires_at, paused_at, remaining_ms_when_paused, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           status = VALUES(status),
+           plan_name = VALUES(plan_name),
+           max_devices = VALUES(max_devices),
+           expires_at = VALUES(expires_at),
+           paused_at = VALUES(paused_at),
+           remaining_ms_when_paused = VALUES(remaining_ms_when_paused),
+           updated_at = VALUES(updated_at)`,
+        [
+          sub.userId,
+          sub.status,
+          sub.planName,
+          sub.maxDevices,
+          sub.expiresAt,
+          sub.pausedAt ?? null,
+          sub.remainingMsWhenPaused ?? null,
+          sub.updatedAt,
+        ]
+      );
+    } else {
+      const idx = this.db.subscriptions.findIndex((s) => s.userId === sub.userId);
+      if (idx >= 0) this.db.subscriptions[idx] = sub;
+      else this.db.subscriptions.push(sub);
+      this.saveLocalDb();
+    }
+  }
+
+  public async updateTenantSubscription(
     userId: string,
     payload: {
       status?: SubscriptionStatus;
@@ -382,20 +633,20 @@ export class SaasManager {
       maxDevices?: number;
       planName?: string;
     }
-  ): TenantOverview {
-    let sub = this.db.subscriptions.find((s) => s.userId === userId);
+  ): Promise<TenantOverview> {
+    await this.ready();
+    const current = await this.getTenantOverview(userId);
     const now = Date.now();
-    if (!sub) {
-      sub = {
-        userId,
-        status: 'ACTIVE',
-        planName: 'Custom Plan',
-        maxDevices: 1,
-        expiresAt: now + 30 * DAY_MS,
-        updatedAt: now,
-      };
-      this.db.subscriptions.push(sub);
-    }
+    const sub: TenantSubscription = current
+      ? { ...current.subscription }
+      : {
+          userId,
+          status: 'ACTIVE',
+          planName: 'Custom Plan',
+          maxDevices: 1,
+          expiresAt: now + 30 * DAY_MS,
+          updatedAt: now,
+        };
 
     if (payload.maxDevices !== undefined) {
       sub.maxDevices = Math.max(1, Number(payload.maxDevices) || 1);
@@ -443,64 +694,63 @@ export class SaasManager {
       sub.expiresAt = payload.customExpiresAt;
     }
 
-    if (payload.planName) {
-      sub.planName = payload.planName;
-    }
-
-    if (payload.status) {
-      sub.status = payload.status;
-    }
+    if (payload.planName) sub.planName = payload.planName;
+    if (payload.status) sub.status = payload.status;
 
     sub.updatedAt = now;
-    this.saveDb();
-    this.syncLocalLicenseIfMatchesUser(userId);
-    return this.getTenantOverview(userId)!;
+    await this.upsertSubscription(sub);
+    await this.syncLocalLicenseIfMatchesUser(userId);
+    return (await this.getTenantOverview(userId))!;
   }
 
-  public toggleFreezeSubscription(userId: string, freeze: boolean): TenantOverview {
-    const sub = this.db.subscriptions.find((s) => s.userId === userId);
-    if (!sub) throw new Error('Subscription tenant tidak ditemukan.');
+  public async toggleFreezeSubscription(userId: string, freeze: boolean): Promise<TenantOverview> {
+    await this.ready();
+    const overview = await this.getTenantOverview(userId);
+    if (!overview) throw new Error('Subscription tenant tidak ditemukan.');
+    const sub = { ...overview.subscription };
     const now = Date.now();
 
     if (freeze) {
-      if (sub.status === 'PAUSED') return this.getTenantOverview(userId)!;
+      if (sub.status === 'PAUSED') return overview;
       const remaining = sub.expiresAt ? Math.max(0, sub.expiresAt - now) : 0;
       sub.status = 'PAUSED';
       sub.pausedAt = now;
       sub.remainingMsWhenPaused = remaining;
-    } else {
-      if (sub.status === 'PAUSED') {
-        const rem = sub.remainingMsWhenPaused || 0;
-        if (sub.expiresAt !== null) {
-          sub.expiresAt = now + rem;
-        }
-        sub.status = 'ACTIVE';
-        sub.pausedAt = null;
-        sub.remainingMsWhenPaused = null;
+    } else if (sub.status === 'PAUSED') {
+      const rem = sub.remainingMsWhenPaused || 0;
+      if (sub.expiresAt !== null) {
+        sub.expiresAt = now + rem;
       }
+      sub.status = 'ACTIVE';
+      sub.pausedAt = null;
+      sub.remainingMsWhenPaused = null;
     }
     sub.updatedAt = now;
-    this.saveDb();
-    this.syncLocalLicenseIfMatchesUser(userId);
-    return this.getTenantOverview(userId)!;
+    await this.upsertSubscription(sub);
+    await this.syncLocalLicenseIfMatchesUser(userId);
+    return (await this.getTenantOverview(userId))!;
   }
 
-  public suspendTenant(userId: string, suspend: boolean): TenantOverview {
-    const sub = this.db.subscriptions.find((s) => s.userId === userId);
-    if (!sub) throw new Error('Subscription tenant tidak ditemukan.');
+  public async suspendTenant(userId: string, suspend: boolean): Promise<TenantOverview> {
+    await this.ready();
+    const overview = await this.getTenantOverview(userId);
+    if (!overview) throw new Error('Subscription tenant tidak ditemukan.');
+    const sub = { ...overview.subscription };
     sub.status = suspend ? 'SUSPENDED' : 'ACTIVE';
     sub.updatedAt = Date.now();
-    this.saveDb();
-    this.syncLocalLicenseIfMatchesUser(userId);
-    return this.getTenantOverview(userId)!;
+    await this.upsertSubscription(sub);
+    await this.syncLocalLicenseIfMatchesUser(userId);
+    return (await this.getTenantOverview(userId))!;
   }
 
-  public generateLicenseForUser(userId: string): DeviceLicense {
-    const overview = this.getTenantOverview(userId);
+  public async generateLicenseForUser(userId: string): Promise<DeviceLicense> {
+    await this.ready();
+    const overview = await this.getTenantOverview(userId);
     if (!overview) throw new Error('User tidak ditemukan.');
     if (overview.licenses.length >= overview.subscription.maxDevices) {
       throw new Error(`Kuota maksimal lisensi (${overview.subscription.maxDevices} mesin) telah tercapai.`);
     }
+
     const lic: DeviceLicense = {
       licenseKey: this.generateLicenseKeyString(),
       userId,
@@ -511,27 +761,68 @@ export class SaasManager {
       isActive: true,
       createdAt: Date.now(),
     };
-    this.db.licenses.push(lic);
-    this.saveDb();
+
+    if (this.pool) {
+      await this.pool.query(
+        'INSERT INTO device_licenses (license_key, user_id, is_active, created_at) VALUES (?, ?, 1, ?)',
+        [lic.licenseKey, userId, lic.createdAt]
+      );
+    } else {
+      this.db.licenses.push(lic);
+      this.saveLocalDb();
+    }
     return lic;
   }
 
   // ==========================================
   // Local Kiosk License Pairing & 72h Grace Period
   // ==========================================
-  public activateLocalLicense(licenseKey: string, deviceName?: string): LocalLicenseConfig {
+  public async activateLocalLicense(
+    licenseKey: string,
+    deviceName?: string,
+    providedFingerprint?: string
+  ): Promise<LocalLicenseConfig> {
     const normalizedKey = licenseKey.trim().toUpperCase();
-    const lic = this.db.licenses.find((l) => l.licenseKey === normalizedKey && l.isActive);
+    const fingerprint = providedFingerprint || this.getMachineFingerprint();
+
+    // If running on Local Kiosk PC with CLOUD_API_URL configured, verify against Cloud Hosting API first
+    const cloudUrl = process.env.CLOUD_API_URL;
+    if (cloudUrl && !this.pool) {
+      const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/api/v1/license/activate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          licenseKey: normalizedKey,
+          deviceName: deviceName || os.hostname(),
+          machineFingerprint: fingerprint,
+        }),
+      });
+      const json = (await res.json()) as any;
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Aktivasi ke Cloud Server gagal.');
+      }
+      fs.writeFileSync(this.localLicensePath, JSON.stringify(json.license, null, 2));
+      return json.license;
+    }
+
+    let lic: DeviceLicense | undefined;
+    if (this.pool) {
+      const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+        'SELECT license_key AS licenseKey, user_id AS userId, machine_fingerprint AS machineFingerprint, device_name AS deviceName, bound_at AS boundAt, last_heartbeat_at AS lastHeartbeatAt, is_active AS isActive, created_at AS createdAt FROM device_licenses WHERE license_key = ? AND is_active = 1 LIMIT 1',
+        [normalizedKey]
+      );
+      if (rows.length > 0) lic = { ...rows[0], isActive: !!rows[0].isActive } as unknown as DeviceLicense;
+    } else {
+      lic = this.db.licenses.find((l) => l.licenseKey === normalizedKey && l.isActive);
+    }
+
     if (!lic) {
       throw new Error('License Key tidak ditemukan atau sudah tidak aktif.');
     }
 
-    const overview = this.getTenantOverview(lic.userId);
-    if (!overview) {
-      throw new Error('Akun pemilik License Key tidak ditemukan.');
-    }
+    const overview = await this.getTenantOverview(lic.userId);
+    if (!overview) throw new Error('Akun pemilik License Key tidak ditemukan.');
 
-    const fingerprint = this.getMachineFingerprint();
     if (lic.machineFingerprint && lic.machineFingerprint !== fingerprint) {
       throw new Error('License Key ini sudah terikat ke mesin/PC lain. Unbind terlebih dahulu di portal.');
     }
@@ -541,11 +832,19 @@ export class SaasManager {
     }
 
     const now = Date.now();
-    lic.machineFingerprint = fingerprint;
-    lic.deviceName = deviceName || os.hostname();
-    lic.boundAt = lic.boundAt || now;
-    lic.lastHeartbeatAt = now;
-    this.saveDb();
+    const resolvedDevice = deviceName || os.hostname();
+    if (this.pool) {
+      await this.pool.query(
+        'UPDATE device_licenses SET machine_fingerprint = ?, device_name = ?, bound_at = COALESCE(bound_at, ?), last_heartbeat_at = ? WHERE license_key = ?',
+        [fingerprint, resolvedDevice, now, now, lic.licenseKey]
+      );
+    } else {
+      lic.machineFingerprint = fingerprint;
+      lic.deviceName = resolvedDevice;
+      lic.boundAt = lic.boundAt || now;
+      lic.lastHeartbeatAt = now;
+      this.saveLocalDb();
+    }
 
     const localCfg: LocalLicenseConfig = {
       licenseKey: lic.licenseKey,
@@ -560,19 +859,28 @@ export class SaasManager {
       planName: overview.subscription.planName,
     };
 
-    fs.writeFileSync(this.localLicensePath, JSON.stringify(localCfg, null, 2));
+    if (!process.env.CLOUD_MODE) {
+      fs.writeFileSync(this.localLicensePath, JSON.stringify(localCfg, null, 2));
+    }
     return localCfg;
   }
 
-  public unbindLocalLicense(): void {
+  public async unbindLocalLicense(): Promise<void> {
     const current = this.readLocalLicenseFile();
     if (current) {
-      const lic = this.db.licenses.find((l) => l.licenseKey === current.licenseKey);
-      if (lic) {
-        lic.machineFingerprint = null;
-        lic.deviceName = null;
-        lic.boundAt = null;
-        this.saveDb();
+      if (this.pool) {
+        await this.pool.query(
+          'UPDATE device_licenses SET machine_fingerprint = NULL, device_name = NULL, bound_at = NULL WHERE license_key = ?',
+          [current.licenseKey]
+        );
+      } else {
+        const lic = this.db.licenses.find((l) => l.licenseKey === current.licenseKey);
+        if (lic) {
+          lic.machineFingerprint = null;
+          lic.deviceName = null;
+          lic.boundAt = null;
+          this.saveLocalDb();
+        }
       }
     }
     if (fs.existsSync(this.localLicensePath)) {
@@ -589,22 +897,20 @@ export class SaasManager {
     }
   }
 
-  private syncLocalLicenseIfMatchesUser(userId: string) {
+  private async syncLocalLicenseIfMatchesUser(userId: string) {
     const local = this.readLocalLicenseFile();
-    if (!local) return;
-    if (local.userId === userId) {
-      const overview = this.getTenantOverview(userId);
-      if (overview) {
-        local.status = overview.subscription.status;
-        local.expiresAt = overview.subscription.expiresAt;
-        local.planName = overview.subscription.planName;
-        local.lastVerifiedAt = Date.now();
-        fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
-      }
+    if (!local || local.userId !== userId) return;
+    const overview = await this.getTenantOverview(userId);
+    if (overview) {
+      local.status = overview.subscription.status;
+      local.expiresAt = overview.subscription.expiresAt;
+      local.planName = overview.subscription.planName;
+      local.lastVerifiedAt = Date.now();
+      fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
     }
   }
 
-  public getLocalLicenseStatus(): {
+  public async getLocalLicenseStatus(): Promise<{
     paired: boolean;
     allowed: boolean;
     reason?: string;
@@ -612,7 +918,8 @@ export class SaasManager {
     graceRemainingHours: number;
     license: LocalLicenseConfig | null;
     machineFingerprint: string;
-  } {
+  }> {
+    await this.ready();
     const fingerprint = this.getMachineFingerprint();
     const local = this.readLocalLicenseFile();
 
@@ -628,20 +935,39 @@ export class SaasManager {
       };
     }
 
-    // Check against local SaaS DB (simulating heartbeat check to Cloud)
-    const lic = this.db.licenses.find((l) => l.licenseKey === local.licenseKey);
     const now = Date.now();
-
-    if (lic) {
-      const overview = this.getTenantOverview(lic.userId);
-      if (overview) {
-        local.status = overview.subscription.status;
-        local.expiresAt = overview.subscription.expiresAt;
-        local.planName = overview.subscription.planName;
-        local.lastVerifiedAt = now;
-        lic.lastHeartbeatAt = now;
-        this.saveDb();
-        fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
+    const cloudUrl = process.env.CLOUD_API_URL;
+    if (cloudUrl && !this.pool) {
+      try {
+        const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/api/v1/license/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ licenseKey: local.licenseKey, machineFingerprint: fingerprint }),
+        });
+        const json = (await res.json()) as any;
+        if (json.success && json.license) {
+          local.status = json.license.status;
+          local.expiresAt = json.license.expiresAt;
+          local.planName = json.license.planName;
+          local.lastVerifiedAt = now;
+          fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
+        }
+      } catch {
+        // Offline at venue — fall through to 72h grace check!
+      }
+    } else if (!this.pool) {
+      const lic = this.db.licenses.find((l) => l.licenseKey === local.licenseKey);
+      if (lic) {
+        const overview = await this.getTenantOverview(lic.userId);
+        if (overview) {
+          local.status = overview.subscription.status;
+          local.expiresAt = overview.subscription.expiresAt;
+          local.planName = overview.subscription.planName;
+          local.lastVerifiedAt = now;
+          lic.lastHeartbeatAt = now;
+          this.saveLocalDb();
+          fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
+        }
       }
     }
 
@@ -681,7 +1007,6 @@ export class SaasManager {
       };
     }
 
-    // 72-Hour Offline Grace Period calculation
     const offlineElapsed = now - (local.lastVerifiedAt || now);
     const graceRemainingMs = Math.max(0, OFFLINE_GRACE_MS - offlineElapsed);
     const graceRemainingHours = Math.round(graceRemainingMs / (60 * 60 * 1000));
@@ -694,5 +1019,76 @@ export class SaasManager {
       license: local,
       machineFingerprint: fingerprint,
     };
+  }
+
+  public async verifyRemoteLicense(licenseKey: string, machineFingerprint: string) {
+    await this.ready();
+    const normalized = licenseKey.trim().toUpperCase();
+    let lic: DeviceLicense | undefined;
+    if (this.pool) {
+      const [rows] = await this.pool.query<mysql.RowDataPacket[]>(
+        'SELECT license_key AS licenseKey, user_id AS userId, machine_fingerprint AS machineFingerprint FROM device_licenses WHERE license_key = ? AND is_active = 1 LIMIT 1',
+        [normalized]
+      );
+      if (rows.length > 0) lic = rows[0] as unknown as DeviceLicense;
+    } else {
+      lic = this.db.licenses.find((l) => l.licenseKey === normalized && l.isActive);
+    }
+    if (!lic) throw new Error('License Key tidak ditemukan.');
+    if (lic.machineFingerprint && lic.machineFingerprint !== machineFingerprint) {
+      throw new Error('Hardware fingerprint tidak cocok.');
+    }
+    if (this.pool) {
+      await this.pool.query('UPDATE device_licenses SET last_heartbeat_at = ? WHERE license_key = ?', [
+        Date.now(),
+        normalized,
+      ]);
+    }
+    const overview = await this.getTenantOverview(lic.userId);
+    if (!overview) throw new Error('Tenant tidak ditemukan.');
+    return {
+      licenseKey: normalized,
+      status: overview.subscription.status,
+      expiresAt: overview.subscription.expiresAt,
+      planName: overview.subscription.planName,
+    };
+  }
+
+  public async saveSyncedSession(payload: {
+    id: string;
+    userId?: string;
+    licenseKey?: string;
+    templateId: string;
+    filter?: string;
+    poseCount?: number;
+    amount?: number;
+    voucherCode?: string;
+    paymentStatus?: string;
+    stripUrl?: string;
+    boomerangUrl?: string;
+    createdAt?: number;
+  }) {
+    await this.ready();
+    if (!this.pool) return { storedIn: 'local_json' };
+    await this.pool.query(
+      `INSERT INTO synced_sessions (id, user_id, license_key, template_id, color_filter, pose_count, amount, voucher_code, payment_status, strip_url, boomerang_url, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE payment_status = VALUES(payment_status), strip_url = VALUES(strip_url)`,
+      [
+        payload.id,
+        payload.userId || null,
+        payload.licenseKey || null,
+        payload.templateId,
+        payload.filter || 'original',
+        payload.poseCount || 3,
+        payload.amount || 0,
+        payload.voucherCode || null,
+        payload.paymentStatus || 'PAID',
+        payload.stripUrl || null,
+        payload.boomerangUrl || null,
+        payload.createdAt || Date.now(),
+      ]
+    );
+    return { storedIn: 'mysql' };
   }
 }
