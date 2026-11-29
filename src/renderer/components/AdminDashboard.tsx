@@ -1445,6 +1445,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* ================= TAB 2: PEMBAYARAN & WEBHOOK ================= */}
             {activeTab === 'payment' && (
               <div className="space-y-6 animate-fade-in">
+                {/* Sticky Freeze Save Bar */}
+                <div
+                  className={`sticky top-0 z-20 px-5 py-3.5 rounded-2xl border shadow-md flex flex-wrap items-center justify-between gap-3 backdrop-blur-md ${
+                    theme === 'light'
+                      ? 'bg-white/95 border-[#E8EDF1]'
+                      : 'bg-[#111827]/95 border-gray-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-[#22B573]/15 text-[#22B573]">
+                      <CreditCard className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-white">
+                        Pengaturan Harga, Voucher &amp; Payment Gateway
+                      </h3>
+                      <p className="text-[11px] text-gray-400">
+                        Tombol simpan selalu aktif di atas saat Anda menggulir halaman
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleSaveSettings}
+                    disabled={isSavingSettings}
+                    className="px-5 py-2.5 bg-[#22B573] hover:bg-[#15945A] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-500/20 flex items-center gap-2 cursor-pointer"
+                  >
+                    {isSavingSettings ? (
+                      <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                    ) : (
+                      <Check className="w-4 h-4" />
+                    )}
+                    <span>Simpan Perubahan</span>
+                  </button>
+                </div>
+
                 {/* Save Notification Banner */}
                 {settingsSavedMessage && (
                   <div className="p-4 bg-emerald-950/60 border border-emerald-500/50 rounded-2xl text-emerald-300 text-xs font-semibold animate-fade-in flex items-center gap-2">
@@ -1453,33 +1488,248 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 )}
 
-                {/* Gateway Configuration Card */}
+                {/* CARD 1: PENGATURAN HARGA & VOUCHER (JADI 1) */}
                 <div className="p-6 bg-[#111827] border border-gray-800/80 rounded-3xl space-y-6">
-                  <div className="flex items-center justify-between border-b border-gray-800 pb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2.5 rounded-xl bg-pink-500/10 text-pink-400 border border-pink-500/20">
-                        <CreditCard className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-base font-bold text-white">Konfigurasi Gateway & Tarif</h3>
-                        <p className="text-xs text-gray-400">Atur provider pembayaran, tarif sesi, dan API keys</p>
-                      </div>
+                  <div className="flex items-center gap-3 border-b border-gray-800 pb-4">
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 text-[#22B573] border border-emerald-500/20">
+                      <Tag className="w-5 h-5" />
                     </div>
-                    <button
-                      onClick={handleSaveSettings}
-                      disabled={isSavingSettings}
-                      className="px-5 py-2.5 bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-500 hover:to-rose-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-pink-600/30 flex items-center gap-2 cursor-pointer"
-                    >
-                      {isSavingSettings ? (
-                        <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                      ) : (
-                        <Check className="w-4 h-4" />
-                      )}
-                      <span>Simpan Perubahan</span>
-                    </button>
+                    <div>
+                      <h3 className="text-base font-bold text-white">Pengaturan Harga &amp; Voucher</h3>
+                      <p className="text-xs text-gray-400">
+                        Atur tarif per sesi foto, tarif tambah cetakan, serta kode voucher diskon &amp; kasir
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {/* Harga Sesi & Tambah Cetakan */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                      <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
+                        Tarif per Sesi Foto (IDR)
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-3 text-sm text-gray-400 font-bold">Rp</span>
+                        <input
+                          type="number"
+                          step={1000}
+                          value={settings.payment.sessionPrice}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              payment: { ...settings.payment, sessionPrice: parseInt(e.target.value) || 0 },
+                            })
+                          }
+                          className="w-full pl-12 pr-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-mono font-bold focus:outline-none focus:border-[#22B573]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
+                        Tarif Tambah Cetakan (IDR)
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-3 text-sm text-gray-400 font-bold">Rp</span>
+                        <input
+                          type="number"
+                          step={1000}
+                          value={settings.payment.extraPrintPrice}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              payment: { ...settings.payment, extraPrintPrice: parseInt(e.target.value) || 0 },
+                            })
+                          }
+                          className="w-full pl-12 pr-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-mono font-bold focus:outline-none focus:border-[#22B573]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Add Voucher Form */}
+                  <div className="bg-[#161F30]/70 border border-gray-800/90 rounded-2xl p-4 space-y-3">
+                    <span className="text-xs font-bold text-[#22B573] uppercase tracking-wider block">
+                      Tambah Voucher Baru
+                    </span>
+
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                      <div className="md:col-span-4 space-y-1">
+                        <label className="text-[11px] text-gray-400 font-semibold block">Kode Voucher</label>
+                        <input
+                          type="text"
+                          placeholder="Misal: DISKON20, VIPFREE"
+                          value={newVoucherCode}
+                          onChange={(e) => setNewVoucherCode(e.target.value)}
+                          className="w-full px-3.5 py-2 bg-[#111827] border border-gray-700 rounded-xl text-white text-xs font-mono uppercase focus:outline-none focus:border-[#22B573]"
+                        />
+                      </div>
+
+                      <div className="md:col-span-3 space-y-1">
+                        <label className="text-[11px] text-gray-400 font-semibold block">Tipe Potongan</label>
+                        <div className="grid grid-cols-2 bg-[#111827] p-1 border border-gray-700 rounded-xl">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewVoucherType('percentage');
+                              if (newVoucherValue > 100) setNewVoucherValue(50);
+                            }}
+                            className={`py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                              newVoucherType === 'percentage'
+                                ? 'bg-[#22B573] text-white shadow'
+                                : 'text-gray-400 hover:text-white'
+                            }`}
+                          >
+                            % Persen
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewVoucherType('fixed');
+                              if (newVoucherValue <= 100) setNewVoucherValue(15000);
+                            }}
+                            className={`py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                              newVoucherType === 'fixed'
+                                ? 'bg-[#22B573] text-white shadow'
+                                : 'text-gray-400 hover:text-white'
+                            }`}
+                          >
+                            Rp Nominal
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-3 space-y-1">
+                        <label className="text-[11px] text-gray-400 font-semibold block">
+                          {newVoucherType === 'percentage' ? 'Besar Diskon (%)' : 'Potongan Harga (Rp)'}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="number"
+                            min="1"
+                            max={newVoucherType === 'percentage' ? 100 : undefined}
+                            step={newVoucherType === 'percentage' ? 5 : 1000}
+                            placeholder={newVoucherType === 'percentage' ? 'Contoh: 20' : 'Contoh: 15000'}
+                            value={newVoucherValue}
+                            onChange={(e) => setNewVoucherValue(Number(e.target.value))}
+                            className="w-full px-3.5 py-2 bg-[#111827] border border-gray-700 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-[#22B573] pr-10"
+                          />
+                          <span className="absolute right-3 top-2 text-xs font-mono font-bold text-gray-400">
+                            {newVoucherType === 'percentage' ? '%' : 'Rp'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <button
+                          type="button"
+                          onClick={handleAddVoucher}
+                          className="w-full py-2 bg-[#22B573] hover:bg-[#15945A] text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Tambah</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 pt-1">
+                      <label className="text-[11px] text-gray-400 font-semibold block">
+                        Keterangan / Catatan Voucher (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Contoh: Diskon Grand Opening / Kupon Tamu VIP Undangan"
+                        value={newVoucherLabel}
+                        onChange={(e) => setNewVoucherLabel(e.target.value)}
+                        className="w-full px-3.5 py-1.5 bg-[#111827] border border-gray-700 rounded-xl text-white text-xs focus:outline-none focus:border-[#22B573]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Vouchers List */}
+                  <div className="space-y-2">
+                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                      Daftar Voucher Aktif ({((settings?.payment?.vouchers?.length) || (settings?.payment?.activeVouchers?.length) || 0)})
+                    </span>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {(settings?.payment?.vouchers && settings.payment.vouchers.length > 0
+                        ? settings.payment.vouchers
+                        : (settings?.payment?.activeVouchers || []).map((code) => ({
+                            code,
+                            type: 'percentage' as const,
+                            value: 100,
+                            label: 'Gratis 100% / Kasir Bypass',
+                          }))
+                      ).map((v) => {
+                        const sessionPrice = settings?.payment?.sessionPrice || 50000;
+                        const simulatedDiscount =
+                          v.type === 'percentage'
+                            ? Math.round((sessionPrice * Math.min(100, v.value)) / 100)
+                            : Math.min(sessionPrice, v.value);
+                        const finalPrice = Math.max(0, sessionPrice - simulatedDiscount);
+
+                        return (
+                          <div
+                            key={v.code}
+                            className="p-3.5 bg-[#161F30] border border-gray-800 rounded-2xl flex items-center justify-between gap-3 group hover:border-[#22B573]/40 transition-all"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-sm font-black text-[#22B573] tracking-wider">
+                                  {v.code}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono ${
+                                    v.type === 'percentage' && v.value === 100
+                                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                                      : v.type === 'percentage'
+                                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                      : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                                  }`}
+                                >
+                                  {v.type === 'percentage'
+                                    ? v.value === 100
+                                      ? 'GRATIS 100%'
+                                      : `DISKON ${v.value}%`
+                                    : `POTONGAN Rp ${(v.value || 0).toLocaleString('id-ID')}`}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-gray-400 truncate">
+                                {v.label || (v.type === 'percentage' && v.value === 100 ? 'Bypass pembayaran kasir' : 'Kupon promosi')}
+                              </p>
+                              <p className="text-[10px] text-gray-400 font-mono">
+                                Efek harga: -Rp {simulatedDiscount.toLocaleString('id-ID')} → Bayar Rp {finalPrice.toLocaleString('id-ID')}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveVoucher(v.code)}
+                              className="p-2 bg-gray-800/80 hover:bg-rose-950/80 text-gray-400 hover:text-rose-300 rounded-xl transition-all cursor-pointer shrink-0 border border-gray-700/60"
+                              title={`Hapus voucher ${v.code}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* CARD 2: KONFIGURASI PAYMENT GATEWAY (TERPISAH) */}
+                <div className="p-6 bg-[#111827] border border-gray-800/80 rounded-3xl space-y-6">
+                  <div className="flex items-center gap-3 border-b border-gray-800 pb-4">
+                    <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                      <CreditCard className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-white">Konfigurasi Payment Gateway</h3>
+                      <p className="text-xs text-gray-400">Atur mode operasi, provider gateway, batas waktu QRIS, dan API keys</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
                     {/* Mode Operasional */}
                     <div>
                       <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
@@ -1493,7 +1743,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             payment: { ...settings.payment, mode: e.target.value as any },
                           })
                         }
-                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-semibold focus:outline-none focus:border-pink-500"
+                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-semibold focus:outline-none focus:border-[#22B573]"
                       >
                         <option value="paid">Berbayar (Wajib QRIS Sebelum Foto)</option>
                         <option value="free">Gratis (Free Photo Event)</option>
@@ -1513,7 +1763,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             payment: { ...settings.payment, provider: e.target.value as any },
                           })
                         }
-                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-semibold focus:outline-none focus:border-pink-500"
+                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-semibold focus:outline-none focus:border-[#22B573]"
                       >
                         <option value="midtrans">Midtrans QRIS (GoPay, BCA, ShopeePay, dll)</option>
                         <option value="xendit">Xendit QRIS</option>
@@ -1534,55 +1784,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             payment: { ...settings.payment, environment: e.target.value as any },
                           })
                         }
-                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-semibold focus:outline-none focus:border-pink-500"
+                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-semibold focus:outline-none focus:border-[#22B573]"
                       >
                         <option value="sandbox">Sandbox (Testing / Simulator)</option>
                         <option value="production">Production (Real Commercial Settlement)</option>
                       </select>
-                    </div>
-
-                    {/* Session Price */}
-                    <div>
-                      <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
-                        Tarif per Sesi Foto (IDR)
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-4 top-3 text-sm text-gray-400 font-bold">Rp</span>
-                        <input
-                          type="number"
-                          step={1000}
-                          value={settings.payment.sessionPrice}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              payment: { ...settings.payment, sessionPrice: parseInt(e.target.value) || 0 },
-                            })
-                          }
-                          className="w-full pl-12 pr-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-mono font-bold focus:outline-none focus:border-pink-500"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Extra Print Price */}
-                    <div>
-                      <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
-                        Tarif Tambah Cetakan (IDR)
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-4 top-3 text-sm text-gray-400 font-bold">Rp</span>
-                        <input
-                          type="number"
-                          step={1000}
-                          value={settings.payment.extraPrintPrice}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              payment: { ...settings.payment, extraPrintPrice: parseInt(e.target.value) || 0 },
-                            })
-                          }
-                          className="w-full pl-12 pr-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-mono font-bold focus:outline-none focus:border-pink-500"
-                        />
-                      </div>
                     </div>
 
                     {/* QRIS Timeout */}
@@ -1599,7 +1805,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             payment: { ...settings.payment, qrisTimeoutSeconds: parseInt(e.target.value) || 300 },
                           })
                         }
-                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-mono focus:outline-none focus:border-pink-500"
+                        className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-sm font-mono focus:outline-none focus:border-[#22B573]"
                       />
                     </div>
                   </div>
@@ -1853,199 +2059,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Voucher Codes & Discounts Management */}
-                <div className="p-6 bg-[#111827] border border-gray-800/80 rounded-3xl space-y-6">
-                  <div className="flex items-center justify-between border-b border-gray-800 pb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2.5 rounded-xl bg-pink-500/10 text-pink-400 border border-pink-500/20">
-                        <Tag className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-base font-bold text-white">Manajemen Voucher & Potongan Diskon</h3>
-                        <p className="text-xs text-gray-400">
-                          Atur kode kupon untuk diskon persentase (%), potongan nominal (Rp), atau bypass kasir (gratis 100%)
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Add Voucher Form */}
-                  <div className="bg-[#161F30]/70 border border-gray-800/90 rounded-2xl p-4 space-y-3">
-                    <span className="text-xs font-bold text-pink-400 uppercase tracking-wider block">
-                      Tambah Voucher Baru
-                    </span>
-
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                      {/* Code */}
-                      <div className="md:col-span-4 space-y-1">
-                        <label className="text-[11px] text-gray-400 font-semibold block">Kode Voucher</label>
-                        <input
-                          type="text"
-                          placeholder="Misal: DISKON20, VIPFREE"
-                          value={newVoucherCode}
-                          onChange={(e) => setNewVoucherCode(e.target.value)}
-                          className="w-full px-3.5 py-2 bg-[#111827] border border-gray-700 rounded-xl text-white text-xs font-mono uppercase focus:outline-none focus:border-pink-500"
-                        />
-                      </div>
-
-                      {/* Type Toggle */}
-                      <div className="md:col-span-3 space-y-1">
-                        <label className="text-[11px] text-gray-400 font-semibold block">Tipe Potongan</label>
-                        <div className="grid grid-cols-2 bg-[#111827] p-1 border border-gray-700 rounded-xl">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNewVoucherType('percentage');
-                              if (newVoucherValue > 100) setNewVoucherValue(50);
-                            }}
-                            className={`py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                              newVoucherType === 'percentage'
-                                ? 'bg-pink-600 text-white shadow'
-                                : 'text-gray-400 hover:text-white'
-                            }`}
-                          >
-                            % Persen
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNewVoucherType('fixed');
-                              if (newVoucherValue <= 100) setNewVoucherValue(15000);
-                            }}
-                            className={`py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                              newVoucherType === 'fixed'
-                                ? 'bg-pink-600 text-white shadow'
-                                : 'text-gray-400 hover:text-white'
-                            }`}
-                          >
-                            Rp Nominal
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Value Input */}
-                      <div className="md:col-span-3 space-y-1">
-                        <label className="text-[11px] text-gray-400 font-semibold block">
-                          {newVoucherType === 'percentage' ? 'Besar Diskon (%)' : 'Potongan Harga (Rp)'}
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            min="1"
-                            max={newVoucherType === 'percentage' ? 100 : undefined}
-                            step={newVoucherType === 'percentage' ? 5 : 1000}
-                            placeholder={newVoucherType === 'percentage' ? 'Contoh: 20' : 'Contoh: 15000'}
-                            value={newVoucherValue}
-                            onChange={(e) => setNewVoucherValue(Number(e.target.value))}
-                            className="w-full px-3.5 py-2 bg-[#111827] border border-gray-700 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-pink-500 pr-10"
-                          />
-                          <span className="absolute right-3 top-2 text-xs font-mono font-bold text-gray-400">
-                            {newVoucherType === 'percentage' ? '%' : 'Rp'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Add Button */}
-                      <div className="md:col-span-2">
-                        <button
-                          type="button"
-                          onClick={handleAddVoucher}
-                          className="w-full py-2 bg-pink-600 hover:bg-pink-500 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-pink-600/30 active:scale-95"
-                        >
-                          <Plus className="w-4 h-4" />
-                          <span>Tambah</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Label / Description */}
-                    <div className="space-y-1 pt-1">
-                      <label className="text-[11px] text-gray-400 font-semibold block">
-                        Keterangan / Catatan Voucher (Opsional)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Contoh: Diskon Grand Opening / Kupon Tamu VIP Undangan"
-                        value={newVoucherLabel}
-                        onChange={(e) => setNewVoucherLabel(e.target.value)}
-                        className="w-full px-3.5 py-1.5 bg-[#111827] border border-gray-700 rounded-xl text-white text-xs focus:outline-none focus:border-pink-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Vouchers List */}
-                  <div className="space-y-2">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
-                      Daftar Voucher Aktif ({((settings?.payment?.vouchers?.length) || (settings?.payment?.activeVouchers?.length) || 0)})
-                    </span>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {(settings?.payment?.vouchers && settings.payment.vouchers.length > 0
-                        ? settings.payment.vouchers
-                        : (settings?.payment?.activeVouchers || []).map((code) => ({
-                            code,
-                            type: 'percentage' as const,
-                            value: 100,
-                            label: 'Gratis 100% / Kasir Bypass',
-                          }))
-                      ).map((v) => {
-                        const sessionPrice = settings?.payment?.sessionPrice || 50000;
-                        const simulatedDiscount =
-                          v.type === 'percentage'
-                            ? Math.round((sessionPrice * Math.min(100, v.value)) / 100)
-                            : Math.min(sessionPrice, v.value);
-                        const finalPrice = Math.max(0, sessionPrice - simulatedDiscount);
-
-                        return (
-                          <div
-                            key={v.code}
-                            className="p-3.5 bg-[#161F30] border border-gray-800 rounded-2xl flex items-center justify-between gap-3 group hover:border-pink-500/40 transition-all"
-                          >
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-sm font-black text-pink-400 tracking-wider">
-                                  {v.code}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono ${
-                                    v.type === 'percentage' && v.value === 100
-                                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                                      : v.type === 'percentage'
-                                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                                      : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                                  }`}
-                                >
-                                  {v.type === 'percentage'
-                                    ? v.value === 100
-                                      ? 'GRATIS 100%'
-                                      : `DISKON ${v.value}%`
-                                    : `POTONGAN Rp ${(v.value || 0).toLocaleString('id-ID')}`}
-                                </span>
-                              </div>
-
-                              <p className="text-[11px] text-gray-400 truncate">
-                                {v.label || (v.type === 'percentage' && v.value === 100 ? 'Bypass pembayaran kasir' : 'Kupon promosi')}
-                              </p>
-
-                              <p className="text-[10px] text-gray-400 font-mono">
-                                Efek harga: -Rp {simulatedDiscount.toLocaleString('id-ID')} → Bayar Rp {finalPrice.toLocaleString('id-ID')}
-                              </p>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveVoucher(v.code)}
-                              className="p-2 bg-gray-800/80 hover:bg-rose-950/80 text-gray-400 hover:text-rose-300 rounded-xl transition-all cursor-pointer shrink-0 border border-gray-700/60"
-                              title={`Hapus voucher ${v.code}`}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
               </div>
             )}
 
