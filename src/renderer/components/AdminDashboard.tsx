@@ -266,8 +266,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .catch(() => {});
   };
 
+  const getAuthHeaders = (): Record<string, string> => {
+    const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('photoez_token') : null);
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
   const fetchSettings = () => {
-    fetch(getApiUrl('/api/admin/settings'))
+    fetch(getApiUrl('/api/admin/settings'), { headers: getAuthHeaders() })
       .then((res) => res.json())
       .then((data) => {
         const s = data.settings || (data.payment ? data : null);
@@ -282,7 +287,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const fetchTemplates = () => {
-    fetch(getApiUrl('/api/templates?all=true'))
+    fetch(getApiUrl('/api/templates?all=true'), { headers: getAuthHeaders() })
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -295,8 +300,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const fetchTransactions = () => {
-    const headers: Record<string, string> = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-    fetch(getApiUrl('/api/admin/transactions'), { headers })
+    fetch(getApiUrl('/api/admin/transactions'), { headers: getAuthHeaders() })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -316,8 +320,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const fetchPhotoHistory = () => {
     setIsLoadingPhotos(true);
-    const headers: Record<string, string> = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-    fetch(getApiUrl('/api/admin/photo-history'), { headers })
+    fetch(getApiUrl('/api/admin/photo-history'), { headers: getAuthHeaders() })
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.sessions)) {
@@ -359,7 +362,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       fetchTransactions();
       fetchPhotoHistory();
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, authToken, currentUser?.id]);
 
   useEffect(() => {
     if (isAuthenticated && activeTab === 'gallery') {
@@ -441,7 +444,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       const res = await fetch(getApiUrl('/api/admin/settings'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify(settings),
       });
       const data = await res.json();

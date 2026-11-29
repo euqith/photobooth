@@ -39,15 +39,40 @@ app.use('/api/v1', createSaasRouter());
 // ==========================================
 // Cloud Portal Operational Endpoints (Synced with MySQL & Local PC)
 // ==========================================
-app.get('/api/admin/status', (_req, res) => {
+app.get('/api/admin/status', async (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const decoded = token ? saasManager.verifyToken(token) : null;
+  const userId = decoded && decoded.role !== 'SUPER_ADMIN' ? decoded.sub : undefined;
+
+  let effectiveSettings = settingsManager.getSettings();
+  if (userId) {
+    effectiveSettings = (await saasManager.getTenantSettings(userId)) || createCleanTenantSettings();
+  }
+
   res.json({
     camera: { connected: false, model: 'Cloud Portal (Kiosk Terhubung via Sync)', isLiveViewActive: false, temperatureSafe: true, provider: 'cloud' },
     printer: { connected: false, hardwareConnected: false, name: 'Local Kiosk Printer', mode: 'cloud' },
-    settings: settingsManager.getSettings(),
-    revenue: paymentManager.getDailyRevenue(),
+    settings: effectiveSettings,
     localIp: 'Cloud Hosting',
   });
 });
+
+function createCleanTenantSettings() {
+  const base = settingsManager.getSettings();
+  return {
+    ...base,
+    payment: {
+      ...base.payment,
+      midtransServerKey: '',
+      midtransClientKey: '',
+      midtransMerchantId: '',
+      xenditApiKey: '',
+      cloudRelayUrl: '',
+      webhookSecret: '',
+    },
+  };
+}
 
 app.get('/api/admin/settings', async (req, res) => {
   try {
@@ -59,9 +84,10 @@ app.get('/api/admin/settings', async (req, res) => {
     if (mysqlSettings) {
       return res.json({ success: true, settings: mysqlSettings });
     }
-    res.json({ success: true, settings: settingsManager.getSettings() });
+    const cleanDefaults = decoded?.role === 'TENANT_ADMIN' ? createCleanTenantSettings() : settingsManager.getSettings();
+    res.json({ success: true, settings: cleanDefaults });
   } catch {
-    res.json({ success: true, settings: settingsManager.getSettings() });
+    res.json({ success: true, settings: createCleanTenantSettings() });
   }
 });
 
@@ -71,9 +97,20 @@ app.post('/api/admin/settings', async (req, res) => {
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const decoded = token ? saasManager.verifyToken(token) : null;
     const userId = decoded?.sub || 'default';
-    const updated = settingsManager.updateSettings(req.body);
-    await saasManager.saveTenantSettings(userId, updated);
-    res.json({ success: true, settings: updated });
+    const existing = (await saasManager.getTenantSettings(userId)) || createCleanTenantSettings();
+    const merged = {
+      ...existing,
+      ...req.body,
+      payment: {
+        ...existing.payment,
+        ...(req.body?.payment || {}),
+      },
+    };
+    await saasManager.saveTenantSettings(userId, merged);
+    if (!decoded || decoded.role === 'SUPER_ADMIN') {
+      settingsManager.updateSettings(req.body);
+    }
+    res.json({ success: true, settings: merged });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message });
   }
@@ -160,10 +197,10 @@ app.get('/api/admin/transactions', async (req, res) => {
   const decoded = token ? saasManager.verifyToken(token) : null;
   const userId = decoded && decoded.role !== 'SUPER_ADMIN' ? decoded.sub : undefined;
 
-  const localTxs = paymentManager.getAllTransactions();
   const syncedRows = await saasManager.getSyncedSessions(userId);
+  const localTxs = userId ? [] : paymentManager.getAllTransactions();
 
-  // Merge MySQL synced_sessions with local paymentManager transactions (deduped by sessionId/orderId)
+  // Merge MySQL synced_sessions (scoped per tenant if TENANT_ADMIN)
   const merged = [...localTxs];
   const existingSessionIds = new Set(localTxs.map((t) => t.sessionId));
   for (const row of syncedRows) {
@@ -224,9 +261,9 @@ const handleGetPhotoHistory = async (req: express.Request, res: express.Response
 
   const sessionsMap = new Map<string, any>();
 
-  // 1. Scan local output/sessions if present
+  // 1. Scan local output/sessions only for SUPER_ADMIN (tenants only see their own MySQL synced_sessions)
   const sessionsRoot = path.resolve(__dirname, '../../output/sessions');
-  if (fs.existsSync(sessionsRoot)) {
+  if (!userId && fs.existsSync(sessionsRoot)) {
     const dirs = fs.readdirSync(sessionsRoot, { withFileTypes: true }).filter((d) => d.isDirectory());
     for (const dir of dirs) {
       const sDir = path.join(sessionsRoot, dir.name);
