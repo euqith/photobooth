@@ -23,8 +23,8 @@ if (!gotTheLock) {
 }
 
 async function createWindow() {
-  // Start embedded Express + Socket.io server on port 4000
-  await startServer(4000);
+  // Start embedded Express + Socket.io server (automatically picks next port if 4000 is busy)
+  const serverPort = await startServer(4000);
 
   // Epic 10.1: Disable default menu bar in Kiosk mode
   if (!isDev) {
@@ -84,7 +84,7 @@ async function createWindow() {
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173');
   } else {
-    mainWindow.loadURL('http://localhost:4000');
+    mainWindow.loadURL(`http://localhost:${serverPort}`);
   }
 
   mainWindow.on('closed', () => {

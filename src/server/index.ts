@@ -883,9 +883,21 @@ io.on('connection', (socket) => {
   });
 });
 
-export function startServer(port = PORT): Promise<void> {
-  return new Promise((resolve) => {
+export function startServer(port: number = Number(PORT)): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const onError = (err: any) => {
+      if (err?.code === 'EADDRINUSE') {
+        console.warn(`[Server] Port ${port} already in use, retrying on ${port + 1}...`);
+        server.removeListener('error', onError);
+        resolve(startServer(port + 1));
+      } else {
+        reject(err);
+      }
+    };
+
+    server.once('error', onError);
     server.listen(port, () => {
+      server.removeListener('error', onError);
       console.log(`\n========================================`);
       console.log(`📸 Photobooth Server running on:`);
       console.log(`👉 Local:   http://localhost:${port}`);
@@ -897,7 +909,7 @@ export function startServer(port = PORT): Promise<void> {
       });
       // Pre-warm DNS & HTTPS connection pool to Midtrans Sandbox to eliminate first-touch latency
       fetch('https://api.sandbox.midtrans.com/v2/token', { method: 'HEAD' }).catch(() => {});
-      resolve();
+      resolve(port);
     });
   });
 }
