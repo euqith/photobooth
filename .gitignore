@@ -5,3 +5,4 @@ output/
 *.log
 elementtemplate*
 elementtemplate (dont push to git)/
+.env
