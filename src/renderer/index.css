@@ -166,6 +166,51 @@
   color: #0e7490 !important;
 }
 
+.admin-day-mode .bg-blue-950\/30,
+.admin-day-mode .bg-blue-950\/40 {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+}
+
+.admin-day-mode .bg-emerald-950\/60 {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+}
+
+.admin-day-mode .bg-purple-950\/40 {
+  background-color: #f5f3ff !important;
+  border-color: #ddd6fe !important;
+}
+
+.admin-day-mode .text-blue-200,
+.admin-day-mode .text-blue-300 {
+  color: #1d4ed8 !important;
+}
+
+.admin-day-mode .text-emerald-300 {
+  color: #047857 !important;
+}
+
+.admin-day-mode .text-purple-300 {
+  color: #6d28d9 !important;
+}
+
+.admin-day-mode .text-rose-300 {
+  color: #be123c !important;
+}
+
+.admin-day-mode .text-amber-300 {
+  color: #b45309 !important;
+}
+
+.admin-day-mode .text-pink-300 {
+  color: #be185d !important;
+}
+
+.admin-day-mode .text-cyan-300 {
+  color: #0e7490 !important;
+}
+
 /* Ensure saturated buttons & gradients always retain crisp white text */
 .admin-day-mode button.bg-pink-600,
 .admin-day-mode .bg-gradient-to-r,

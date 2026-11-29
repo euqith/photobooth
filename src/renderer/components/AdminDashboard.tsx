@@ -805,7 +805,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="overflow-y-auto pr-1">
             {/* PhotoEZ Branding Header */}
             <div className="px-2 py-2.5 mb-5 flex items-center justify-between">
-              <PhotoEzLogo variant="emerald" size="md" showTagline />
+              <PhotoEzLogo variant={theme === 'light' ? 'dark' : 'light'} size="md" showTagline />
             </div>
 
             {/* Navigation Menu */}
@@ -1481,7 +1481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="space-y-6 animate-fade-in">
                 {/* Sticky Freeze Save Bar */}
                 <div
-                  className={`sticky top-0 z-20 px-5 py-3.5 rounded-2xl border shadow-md flex flex-wrap items-center justify-between gap-3 backdrop-blur-md ${
+                  className={`sticky -top-6 z-20 -mx-6 -mt-6 px-6 py-3.5 border-b shadow-sm flex flex-wrap items-center justify-between gap-3 backdrop-blur-md ${
                     theme === 'light'
                       ? 'bg-white/95 border-[#E8EDF1]'
                       : 'bg-[#111827]/95 border-gray-800'
