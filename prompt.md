@@ -89,8 +89,13 @@ We are adding a commercial subscription and licensing mechanism between the Clou
 2. **Device Pairing & License Key**:
    - Cloud generates unique License Keys (e.g., `PB-LIC-XXXX-YYYY`) that connect each local photobooth machine to its tenant's cloud account.
    - The local desktop app activates by entering this License Key to authenticate and link sync sessions.
-3. **Owner / Super Admin Subscription Management**:
-   - Super Admin can view all registered users and assign/modify their subscription status (`ACTIVE`, `TRIAL`, `EXPIRED`, `SUSPENDED`), expiration dates, and machine quotas.
+3. **Owner / Super Admin Subscription & Duration Management**:
+   - Super Admin can configure flexible subscription durations for each tenant:
+     - Preset Durations: Per-Event (1 - 3 Days), Weekly (7 Days), Monthly (30 / 90 / 180 Days), Yearly (365 Days), Lifetime, or Custom Date Picker (select exact start and expiry date/time).
+     - Quick Extension Buttons: 1-click extension (`+1 Day`, `+7 Days`, `+30 Days`, `+90 Days`, `+365 Days`).
+     - Subscription Freeze / Pause Module: Ability to temporarily freeze a tenant's remaining days during low-season and unfreeze later without losing remaining days.
+     - Auto-countdown & Expiry Alerts: Real-time remaining days counter with automated warning alerts at D-7 and D-1 before expiration.
+   - Super Admin can view all registered users and assign/modify their subscription status (`ACTIVE`, `TRIAL`, `EXPIRED`, `SUSPENDED`, `PAUSED`), expiration dates, and machine quotas.
    - If a user's subscription expires or is suspended by Super Admin, the local kiosk enforces a license lock (with configurable offline grace period during live events).
 
 Please provide the architecture plan, the Electron configuration snippet for Requirement 1, the retention logic for Requirement 3, and the licensing/subscription system for Requirement 5.
@@ -103,3 +108,5 @@ Please define the build process and configuration (e.g., using `electron-builder
 1. Package the entire Electron frontend, the Node.js backend, and all necessary camera/printer binaries into a single, standalone Windows installer (`.exe`, via NSIS).
 2. Ensure that the bundled application is completely self-contained. The client must NOT need to manually install Node.js, Python, or configure environment variables on their Windows machine.
 3. Provide the exact `package.json` build scripts and configurations required to compile and generate this Windows `.exe` installer, specifically noting how to cross-compile or build it if I am developing on macOS.
+
+![contoh tampilan pembayaran QRIS](image.png)

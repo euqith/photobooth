@@ -882,13 +882,27 @@ sequenceDiagram
    * Pada saat mesin PC Windows lokal pertama kali dijalankan, teknisi memasukkan License Key tersebut pada dialog setup awal.
    * Mesin lokal merekam *Hardware Fingerprint* (kombinasi CPU Serial, Motherboard UUID, & MAC Address) dan mendaftarkannya ke Cloud (`POST /api/v1/license/activate`). Ini mencegah pembajakan atau 1 license key disalin ke puluhan mesin tanpa izin.
 
-3. **Panel Kontrol Langganan Super Admin (Owner / Developer Portal)**:
-   * **Master Tenant List**: Menampilkan seluruh user yang terdaftar beserta status bisnis mereka.
-   * **Subscription Switcher**:
-     * Status: `TRIAL` (Uji Coba 7 Hari), `ACTIVE` (Berlangganan Aktif), `EXPIRED` (Masa Habis), `SUSPENDED` (Dibekukan oleh Owner).
-     * Rentang Tanggal Langganan: Tanggal Mulai dan Tanggal Jatuh Tempo (*Expiry Date*).
-     * Kuota Mesin Aktif: Menentukan berapa unit mesin kiosk yang boleh terhubung secara bersamaan (misal: 1 mesin, 3 mesin, atau tak terbatas).
-   * **Remote Kill-Switch**: Jika klien belum membayar sewa atau melanggar kesepakatan, Super Admin dapat menekan tombol **"Suspend Tenant"** yang secara otomatis mencabut izin operasional seluruh kiosk milik tenant tersebut secara *real-time*.
+3. **Panel Kontrol Langganan & Durasi Super Admin (Owner / Developer Portal)**:
+   * **Master Tenant List**: Menampilkan seluruh user/vendor yang terdaftar beserta status lisensi dan histori pembayaran.
+   * **Pengaturan Durasi Fleksibel (Preset & Custom Date Picker)**:
+     * **Preset Durasi**:
+       * *Per-Event*: 1 Hari (24 Jam) atau 3 Hari (Weekend Wedding/Event).
+       * *Mingguan*: 7 Hari.
+       * *Bulanan*: 1 Bulan (30 Hari), 3 Bulan (Quarterly), 6 Bulan (Semi-Annual).
+       * *Tahunan*: 1 Tahun (365 Hari).
+       * *Lifetime / Permanent*: Akses permanen tanpa tanggal kedaluwarsa.
+     * **Custom DateTime Picker**: Super Admin bebas memilih tanggal dan jam jatuh tempo (*Expiry Timestamp*) secara presisi sesuai perjanjian sewa.
+     * **Tombol Quick-Extend (1-Klik Perpanjang)**: Opsi cepat menambah durasi: `+1 Hari`, `+7 Hari`, `+30 Hari`, `+90 Hari`, `+365 Hari` tanpa perlu mengetik ulang tanggal.
+   * **Fitur Pause / Freeze Subscription (Penangguhan Masa Aktif)**:
+     * Jika tenant sedang dalam periode *low-season* (misal 1 bulan tidak ada jadwal sewa booth), Super Admin dapat mengaktifkan status **`PAUSED` (Freeze)**.
+     * Sisa hari masa aktif dibekukan sementara, dan dapat di-*Resume* kembali ketika tenant mulai menyewakan booth tanpa kehilangan hari yang sudah dibayarkan.
+   * **Kalkulasi Sisa Waktu & Alert Kedaluwarsa**:
+     * Perhitungan otomatis sisa hari/jam secara *real-time* dengan indikator visual: `🟢 Aktif (30 Hari)`, `🟡 Segera Berakhir (3 Hari)`, `🔴 Kedaluwarsa`.
+     * Pengiriman notifikasi peringatan otomatis ke tenant pada H-7 dan H-1 sebelum masa langganan habis.
+   * **Subscription Status Switcher**:
+     * Status yang dapat diatur oleh Super Admin: `TRIAL`, `ACTIVE`, `EXPIRED`, `SUSPENDED`, `PAUSED`.
+     * Kuota Mesin Aktif: Menentukan berapa unit mesin kiosk yang boleh terhubung bersamaan (misal: 1 mesin, 3 mesin, atau tak terbatas).
+   * **Remote Kill-Switch**: Jika klien belum melunasi biaya sewa atau membatalkan kontrak, Super Admin dapat menekan tombol **"Suspend Tenant"** yang secara otomatis mengunci seluruh mesin kiosk milik tenant tersebut secara *real-time*.
 
 4. **Kiosk License Guard & Offline Grace Period (Jaminan Kelancaran Acara)**:
    * Aplikasi lokal memverifikasi status lisensi ke cloud secara berkala saat internet tersedia.
@@ -983,8 +997,12 @@ Untuk mengeksekusi Phase 3 dan 4 secara terstruktur tanpa mendahului desain UI y
   * Buat generator License Key kriptografis berformat unik (`PB-LIC-XXXX-YYYY-ZZZZ`) yang diterbitkan oleh server cloud untuk setiap tenant.
   * Sediakan antarmuka aktivasi awal di aplikasi desktop kiosk lokal untuk memasukkan License Key yang tersimpan di `config/license.json`.
   * Ikat License Key dengan *Hardware Fingerprint* (kombinasi CPU Serial, Motherboard UUID, & MAC Address) saat aktivasi pertama (`POST /api/v1/license/activate`) guna mencegah penyalinan lisensi ilegal ke perangkat tak berizin.
-* **Story 14.3: Super-Admin Master Subscription Engine & Remote Kill-Switch**
-  * Bangun modul pengelolaan tenant khusus Super Admin (Owner/Developer) untuk melihat seluruh daftar penyewa, menetapkan masa aktif langganan (`TRIAL`, `ACTIVE`, `EXPIRED`, `SUSPENDED`), tanggal kedaluwarsa, dan batasan jumlah mesin aktif.
+* **Story 14.3: Super-Admin Master Subscription Engine, Duration Presets & Freeze Module**
+  * Bangun modul pengelolaan tenant khusus Super Admin (Owner/Developer) untuk melihat seluruh daftar penyewa dan mengatur durasi berlangganan secara dinamis:
+    * Preset durasi: Per-Event (1–3 Hari), Mingguan (7 Hari), Bulanan (1/3/6 Bulan), Tahunan (1 Tahun), Lifetime, dan Custom DateTime Picker.
+    * Tombol 1-klik perpanjang durasi (`+1 Hari`, `+7 Hari`, `+30 Hari`, `+90 Hari`, `+365 Hari`).
+    * Fitur Subscription Freeze/Pause & Resume (membekukan sisa hari saat tenant sedang tidak ada event).
+    * Status switcher (`ACTIVE`, `TRIAL`, `EXPIRED`, `SUSPENDED`, `PAUSED`), kuota unit mesin, perhitungan sisa hari/jam, serta remote kill-switch.
   * Implementasikan fitur *Remote Kill-Switch / Immediate Suspension* untuk mencabut izin akses mesin photobooth secara real-time apabila masa sewa tidak diperpanjang.
 * **Story 14.4: Local Kiosk License Guard & 72-Hour Offline Grace Period Watchdog**
   * Bangun watchdog guard di Node.js lokal yang memvalidasi masa aktif lisensi saat startup aplikasi dan melakukan verifikasi heartbeat harian ke cloud server.
