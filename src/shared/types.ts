@@ -160,3 +160,86 @@ export interface ServerSettings {
   cameraProvider: 'mock' | 'gphoto2' | 'edsdk';
   payment: PaymentSettings;
 }
+
+// ==========================================
+// Phase 3 & 4: PhotoEZ SaaS, Auth & Licensing
+// ==========================================
+
+export type UserRole = 'SUPER_ADMIN' | 'TENANT_ADMIN';
+
+export type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'EXPIRED' | 'SUSPENDED' | 'PAUSED';
+
+export type SubscriptionPreset =
+  | 'EVENT_1D'
+  | 'EVENT_3D'
+  | 'WEEKLY_7D'
+  | 'MONTHLY_1M'
+  | 'QUARTERLY_3M'
+  | 'SEMIANNUAL_6M'
+  | 'YEARLY_1Y'
+  | 'LIFETIME'
+  | 'CUSTOM';
+
+export interface UserAccount {
+  id: string;
+  email: string;
+  name: string;
+  businessName: string;
+  role: UserRole;
+  passwordHash: string; // scrypt salt:hash
+  createdAt: number;
+}
+
+export interface TenantSubscription {
+  userId: string;
+  status: SubscriptionStatus;
+  planName: string;
+  maxDevices: number;
+  expiresAt: number | null; // null means Lifetime
+  pausedAt?: number | null;
+  remainingMsWhenPaused?: number | null;
+  updatedAt: number;
+}
+
+export interface DeviceLicense {
+  licenseKey: string; // PEZ-LIC-XXXX-YYYY-ZZZZ
+  userId: string;
+  machineFingerprint?: string | null;
+  deviceName?: string | null;
+  boundAt?: number | null;
+  lastHeartbeatAt?: number | null;
+  isActive: boolean;
+  createdAt: number;
+}
+
+export interface LocalLicenseConfig {
+  licenseKey: string;
+  machineFingerprint: string;
+  token: string;
+  status: SubscriptionStatus;
+  expiresAt: number | null;
+  lastVerifiedAt: number;
+  userId?: string;
+  userName?: string;
+  businessName?: string;
+  planName?: string;
+}
+
+export interface TenantOverview {
+  user: Omit<UserAccount, 'passwordHash'>;
+  subscription: TenantSubscription;
+  licenses: DeviceLicense[];
+  remainingDays: number | null;
+  isLifetime: boolean;
+}
+
+export interface StorageHealthInfo {
+  totalSessions: number;
+  expiredMediaSessions: number;
+  retentionDays: number;
+  outputSizeBytes: number;
+  pendingSyncCount: number;
+  lastPurgeAt: number | null;
+  nextScheduledPurge: string;
+}
+

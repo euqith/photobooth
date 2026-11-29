@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { PhotoboothState, PhotoSession, TemplateMetadata, ColorFilter } from '../shared/types';
+import {
+  PhotoboothState,
+  PhotoSession,
+  TemplateMetadata,
+  ColorFilter,
+  UserAccount,
+} from '../shared/types';
 import { AttractScreen } from './components/AttractScreen';
 import { TemplateSelectorScreen } from './components/TemplateSelectorScreen';
 import { PaymentQrisScreen } from './components/PaymentQrisScreen';
@@ -10,6 +16,11 @@ import { ProcessingScreen } from './components/ProcessingScreen';
 import { ResultShareScreen } from './components/ResultShareScreen';
 import { AdminDashboard } from './components/AdminDashboard';
 import { LoadingScreen } from './components/LoadingScreen';
+import { LandingPage } from './components/LandingPage';
+import { AuthScreen } from './components/AuthScreen';
+import { LicenseGuardOverlay } from './components/LicenseGuardOverlay';
+
+type PortalView = 'kiosk' | 'landing' | 'auth' | 'admin';
 
 export const App: React.FC = () => {
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -26,11 +37,88 @@ export const App: React.FC = () => {
     active: false,
   });
 
-  const isAdminRoute = typeof window !== 'undefined' && (
-    window.location.pathname.startsWith('/admin') ||
-    window.location.search.includes('admin=true') ||
-    window.location.hash.includes('admin')
+  // Phase 3 & 4: SaaS Auth, Landing & License Guard state
+  const [authToken, setAuthToken] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? localStorage.getItem('photoez_token') : null
   );
+  const [currentUser, setCurrentUser] = useState<Omit<UserAccount, 'passwordHash'> | null>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [licenseStatus, setLicenseStatus] = useState<{
+    allowed: boolean;
+    reason?: string;
+    machineFingerprint: string;
+  }>({ allowed: true, machineFingerprint: '' });
+
+  const initialView = (): PortalView => {
+    if (typeof window === 'undefined') return 'kiosk';
+    const p = window.location.pathname;
+    const s = window.location.search;
+    if (p.startsWith('/admin') || s.includes('admin=true') || window.location.hash.includes('admin')) {
+      return localStorage.getItem('photoez_token') ? 'admin' : 'auth';
+    }
+    if (p.startsWith('/landing') || s.includes('landing=true')) return 'landing';
+    if (p.startsWith('/login')) {
+      return 'auth';
+    }
+    if (p.startsWith('/register')) {
+      return 'auth';
+    }
+    return 'kiosk';
+  };
+
+  const [portalView, setPortalView] = useState<PortalView>(initialView);
+  const serverBase =
+    typeof window !== 'undefined' && window.location.port === '5173' ? 'http://localhost:4000' : '';
+
+  // Verify existing JWT token & local kiosk license status on mount
+  const fetchLicenseGuard = async () => {
+    try {
+      const res = await fetch(`${serverBase}/api/v1/license/local`);
+      const data = await res.json();
+      if (data.success) {
+        setLicenseStatus({
+          allowed: data.allowed,
+          reason: data.reason,
+          machineFingerprint: data.machineFingerprint || '',
+        });
+      }
+    } catch {
+      // ignore network error
+    }
+  };
+
+  useEffect(() => {
+    fetchLicenseGuard();
+    if (authToken) {
+      fetch(`${serverBase}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.success && data.user) {
+            setCurrentUser(data.user);
+          } else {
+            localStorage.removeItem('photoez_token');
+            setAuthToken(null);
+            setCurrentUser(null);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [authToken]);
+
+  const handleLogout = async () => {
+    try {
+      await fetch(`${serverBase}/api/v1/auth/logout`, { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    localStorage.removeItem('photoez_token');
+    setAuthToken(null);
+    setCurrentUser(null);
+    setShowAdmin(false);
+    setPortalView('landing');
+  };
 
   // Initialize Socket.io connection
   useEffect(() => {
@@ -98,6 +186,14 @@ export const App: React.FC = () => {
     s.on('templates:updated', (updated: TemplateMetadata[]) => {
       console.log('[Kiosk] Received updated templates list:', updated.length);
       setTemplates(updated);
+    });
+
+    s.on('license:updated', (status: { allowed: boolean; reason?: string; machineFingerprint: string }) => {
+      setLicenseStatus({
+        allowed: status.allowed,
+        reason: status.reason,
+        machineFingerprint: status.machineFingerprint || '',
+      });
     });
 
     // Fetch templates catalog
@@ -169,14 +265,45 @@ export const App: React.FC = () => {
     socket?.emit('payment:applyVoucher', code);
   };
 
-  if (isAdminRoute) {
+  if (portalView === 'landing') {
+    return (
+      <LandingPage
+        currentUser={currentUser}
+        onOpenAuth={(mode) => {
+          setAuthMode(mode);
+          setPortalView('auth');
+        }}
+        onOpenAdmin={() => setPortalView(currentUser ? 'admin' : 'auth')}
+        onOpenKiosk={() => setPortalView('kiosk')}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (portalView === 'auth') {
+    return (
+      <AuthScreen
+        initialMode={authMode}
+        onBack={() => setPortalView('landing')}
+        onSuccess={({ token, user }) => {
+          setAuthToken(token);
+          setCurrentUser(user);
+          setPortalView('admin');
+        }}
+      />
+    );
+  }
+
+  if (portalView === 'admin') {
     return (
       <div className="relative w-screen h-screen overflow-hidden bg-black font-sans select-none">
         <AdminDashboard
           isStandalone
-          onClose={() => {
-            window.location.href = '/';
-          }}
+          currentUser={currentUser}
+          authToken={authToken}
+          onLogout={handleLogout}
+          onOpenLanding={() => setPortalView('landing')}
+          onClose={() => setPortalView('kiosk')}
           onSetCameraProvider={(prov) => socket?.emit('admin:setCameraProvider', prov)}
           onSetPrinterDryRun={(dry) => socket?.emit('admin:setPrinterDryRun', dry)}
           onTestPrint={() => socket?.emit('admin:testPrint')}
@@ -188,6 +315,15 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-black font-sans select-none">
+      {/* Kiosk License Guard Overlay (Blocks Kiosk if Expired / Suspended / Paused) */}
+      {!licenseStatus.allowed && !showAdmin && (
+        <LicenseGuardOverlay
+          reason={licenseStatus.reason}
+          machineFingerprint={licenseStatus.machineFingerprint}
+          onActivated={fetchLicenseGuard}
+          onOpenPortal={() => setPortalView(currentUser ? 'admin' : 'auth')}
+        />
+      )}
       {/* 0. Instant Loading Overlay when Starting Session & Generating QRIS */}
       {(isStartingSession || loadingInfo.active) && (
         <LoadingScreen
@@ -299,6 +435,13 @@ export const App: React.FC = () => {
       {/* Hidden Admin Dashboard Modal */}
       {showAdmin && (
         <AdminDashboard
+          currentUser={currentUser}
+          authToken={authToken}
+          onLogout={handleLogout}
+          onOpenLanding={() => {
+            setShowAdmin(false);
+            setPortalView('landing');
+          }}
           onClose={() => setShowAdmin(false)}
           onSetCameraProvider={(prov) => socket?.emit('admin:setCameraProvider', prov)}
           onSetPrinterDryRun={(dry) => socket?.emit('admin:setPrinterDryRun', dry)}

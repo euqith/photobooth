@@ -176,7 +176,11 @@
   color: #ffffff !important;
 }
 .admin-day-mode button.bg-emerald-600,
-.admin-day-mode button.bg-emerald-600 * {
+.admin-day-mode button.bg-emerald-600 *,
+.admin-day-mode .bg-\[\#22B573\],
+.admin-day-mode .bg-\[\#22B573\] *,
+.admin-day-mode .invenza-welcome-banner,
+.admin-day-mode .invenza-welcome-banner * {
   color: #ffffff !important;
 }
 .admin-day-mode .bg-black\/75 {

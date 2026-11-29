@@ -14,6 +14,8 @@ import { TemplateCompositor } from './template/compositor';
 import { TemplateInspectorService } from './template/templateInspector';
 import { PaymentManager } from './payment/paymentManager';
 import { SettingsManager } from './config/settingsManager';
+import { SaasManager } from './saas/saasManager';
+import { CloudSyncWorker } from './saas/cloudSyncWorker';
 import { PhotoHistorySession } from '../shared/types';
 
 const app = express();
@@ -737,6 +739,192 @@ app.get('/api/qr/:sessionId', async (req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// ==========================================
+// Phase 3 & 4: PhotoEZ SaaS Auth, Licensing, Super-Admin & Cloud Retention APIs
+// ==========================================
+const saasManager = SaasManager.getInstance();
+const cloudSyncWorker = CloudSyncWorker.getInstance();
+
+function extractAuthUser(req: express.Request) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) return null;
+  const decoded = saasManager.verifyToken(token);
+  if (!decoded) return null;
+  return saasManager.getUserById(decoded.sub);
+}
+
+app.post('/api/v1/auth/register', (req, res) => {
+  try {
+    const { email, password, name, businessName } = req.body;
+    const result = saasManager.register({ email, password, name, businessName });
+    const overview = saasManager.getTenantOverview(result.user.id);
+    res.json({ success: true, token: result.token, user: result.user, overview });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || 'Registrasi gagal' });
+  }
+});
+
+app.post('/api/v1/auth/login', (req, res) => {
+  try {
+    const { email, password } = req.body;
+    const result = saasManager.login(email || '', password || '');
+    const overview = saasManager.getTenantOverview(result.user.id);
+    res.json({ success: true, token: result.token, user: result.user, overview });
+  } catch (err: any) {
+    res.status(401).json({ success: false, error: err?.message || 'Login gagal' });
+  }
+});
+
+app.post('/api/v1/auth/logout', (_req, res) => {
+  res.json({ success: true, message: 'Logged out successfully' });
+});
+
+app.get('/api/v1/auth/me', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user) {
+    return res.status(401).json({ success: false, error: 'Unauthorized' });
+  }
+  const overview = saasManager.getTenantOverview(user.id);
+  res.json({ success: true, user, overview });
+});
+
+// Local Kiosk License Guard & Pairing Endpoints
+app.get('/api/v1/license/local', (_req, res) => {
+  const status = saasManager.getLocalLicenseStatus();
+  res.json({ success: true, ...status });
+});
+
+app.post('/api/v1/license/activate', (req, res) => {
+  try {
+    const { licenseKey, deviceName } = req.body;
+    if (!licenseKey) {
+      return res.status(400).json({ success: false, error: 'License Key wajib diisi.' });
+    }
+    const local = saasManager.activateLocalLicense(licenseKey, deviceName);
+    io.emit('license:updated', saasManager.getLocalLicenseStatus());
+    res.json({ success: true, license: local });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || 'Aktivasi lisensi gagal' });
+  }
+});
+
+app.post('/api/v1/license/unbind', (_req, res) => {
+  saasManager.unbindLocalLicense();
+  io.emit('license:updated', saasManager.getLocalLicenseStatus());
+  res.json({ success: true });
+});
+
+app.post('/api/v1/license/heartbeat', (_req, res) => {
+  const status = saasManager.getLocalLicenseStatus();
+  res.json({ success: true, ...status });
+});
+
+// Tenant Self-Service License Management
+app.get('/api/v1/tenant/licenses', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const overview = saasManager.getTenantOverview(user.id);
+  res.json({ success: true, overview });
+});
+
+app.post('/api/v1/tenant/licenses/generate', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  try {
+    const license = saasManager.generateLicenseForUser(user.id);
+    res.json({ success: true, license });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message });
+  }
+});
+
+// Super Admin Master Controls (Owner / Developer Only)
+app.get('/api/v1/superadmin/tenants', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user || user.role !== 'SUPER_ADMIN') {
+    return res.status(403).json({ success: false, error: 'Forbidden: Super Admin access required' });
+  }
+  const tenants = saasManager.getAllTenantsOverview();
+  res.json({ success: true, tenants });
+});
+
+app.post('/api/v1/superadmin/tenants/:userId/subscription', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user || user.role !== 'SUPER_ADMIN') {
+    return res.status(403).json({ success: false, error: 'Forbidden' });
+  }
+  try {
+    const { userId } = req.params;
+    const overview = saasManager.updateTenantSubscription(userId, req.body);
+    io.emit('license:updated', saasManager.getLocalLicenseStatus());
+    res.json({ success: true, overview });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message });
+  }
+});
+
+app.post('/api/v1/superadmin/tenants/:userId/freeze', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user || user.role !== 'SUPER_ADMIN') {
+    return res.status(403).json({ success: false, error: 'Forbidden' });
+  }
+  try {
+    const { userId } = req.params;
+    const { freeze } = req.body;
+    const overview = saasManager.toggleFreezeSubscription(userId, !!freeze);
+    io.emit('license:updated', saasManager.getLocalLicenseStatus());
+    res.json({ success: true, overview });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message });
+  }
+});
+
+app.post('/api/v1/superadmin/tenants/:userId/suspend', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user || user.role !== 'SUPER_ADMIN') {
+    return res.status(403).json({ success: false, error: 'Forbidden' });
+  }
+  try {
+    const { userId } = req.params;
+    const { suspend } = req.body;
+    const overview = saasManager.suspendTenant(userId, !!suspend);
+    io.emit('license:updated', saasManager.getLocalLicenseStatus());
+    res.json({ success: true, overview });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message });
+  }
+});
+
+app.post('/api/v1/superadmin/tenants/:userId/generate-key', (req, res) => {
+  const user = extractAuthUser(req);
+  if (!user || user.role !== 'SUPER_ADMIN') {
+    return res.status(403).json({ success: false, error: 'Forbidden' });
+  }
+  try {
+    const license = saasManager.generateLicenseForUser(req.params.userId);
+    res.json({ success: true, license });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message });
+  }
+});
+
+// Epic 11 & 12: Storage Telemetry & 90-Day Retention Purge APIs
+app.get('/api/v1/storage/health', (_req, res) => {
+  const health = cloudSyncWorker.getStorageHealth();
+  res.json({ success: true, health });
+});
+
+app.post('/api/v1/storage/purge-expired', (req, res) => {
+  const dryRun = !!req.body?.dryRun;
+  const result = cloudSyncWorker.purgeExpiredMedia(dryRun);
+  res.json({ success: true, ...result });
+});
+
+app.get('/api/v1/sync/queue', (_req, res) => {
+  res.json({ success: true, queue: cloudSyncWorker.getSyncQueue() });
 });
 
 // Dedicated Admin Route (Accessible from other devices on the same LAN/Wi-Fi)
