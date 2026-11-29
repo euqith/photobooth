@@ -295,7 +295,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const fetchTransactions = () => {
-    fetch(getApiUrl('/api/admin/transactions'))
+    const headers: Record<string, string> = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    fetch(getApiUrl('/api/admin/transactions'), { headers })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -315,7 +316,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const fetchPhotoHistory = () => {
     setIsLoadingPhotos(true);
-    fetch(getApiUrl('/api/admin/photo-history'))
+    const headers: Record<string, string> = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    fetch(getApiUrl('/api/admin/photo-history'), { headers })
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.sessions)) {
@@ -839,65 +841,71 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               )}
 
-              <button
-                onClick={() => setActiveTab('licensing')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === 'licensing'
-                    ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
-                    : theme === 'light'
-                    ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <KeyRound className="w-4 h-4 shrink-0" />
-                <span>Lisensi &amp; Device Key</span>
-              </button>
+              {currentUser?.role !== 'SUPER_ADMIN' && (
+                <button
+                  onClick={() => setActiveTab('licensing')}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === 'licensing'
+                      ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
+                      : theme === 'light'
+                      ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 shrink-0" />
+                  <span>Lisensi &amp; Device Key</span>
+                </button>
+              )}
 
               <div className="px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Operasional Booth
+                {currentUser?.role === 'SUPER_ADMIN' ? 'Media & Galeri' : 'Operasional Booth'}
               </div>
 
-              <button
-                onClick={() => setActiveTab('payment')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === 'payment'
-                    ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
-                    : theme === 'light'
-                    ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <CreditCard className="w-4 h-4 shrink-0" />
-                <span>Pembayaran &amp; Voucher</span>
-              </button>
+              {currentUser?.role !== 'SUPER_ADMIN' && (
+                <>
+                  <button
+                    onClick={() => setActiveTab('payment')}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'payment'
+                        ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
+                        : theme === 'light'
+                        ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <CreditCard className="w-4 h-4 shrink-0" />
+                    <span>Pembayaran &amp; Voucher</span>
+                  </button>
 
-              <button
-                onClick={() => setActiveTab('templates')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === 'templates'
-                    ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
-                    : theme === 'light'
-                    ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Layers className="w-4 h-4 shrink-0" />
-                <span>Strip Templates</span>
-              </button>
+                  <button
+                    onClick={() => setActiveTab('templates')}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'templates'
+                        ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
+                        : theme === 'light'
+                        ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <Layers className="w-4 h-4 shrink-0" />
+                    <span>Strip Templates</span>
+                  </button>
 
-              <button
-                onClick={() => setActiveTab('transactions')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === 'transactions'
-                    ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
-                    : theme === 'light'
-                    ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <DollarSign className="w-4 h-4 shrink-0" />
-                <span>Transaksi &amp; Ledger</span>
-              </button>
+                  <button
+                    onClick={() => setActiveTab('transactions')}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'transactions'
+                        ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
+                        : theme === 'light'
+                        ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <DollarSign className="w-4 h-4 shrink-0" />
+                    <span>Transaksi &amp; Ledger</span>
+                  </button>
+                </>
+              )}
 
               <button
                 onClick={() => setActiveTab('gallery')}
@@ -920,19 +928,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
               </button>
 
-              <button
-                onClick={() => setActiveTab('hardware')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === 'hardware'
-                    ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
-                    : theme === 'light'
-                    ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Cpu className="w-4 h-4 shrink-0" />
-                <span>Hardware &amp; Cloud Sync</span>
-              </button>
+              {currentUser?.role !== 'SUPER_ADMIN' && (
+                <button
+                  onClick={() => setActiveTab('hardware')}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === 'hardware'
+                      ? 'bg-[#22B573] text-white shadow-md shadow-emerald-500/20'
+                      : theme === 'light'
+                      ? 'text-[#475569] hover:bg-gray-100 hover:text-[#17212B]'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <Cpu className="w-4 h-4 shrink-0" />
+                  <span>Hardware &amp; Cloud Sync</span>
+                </button>
+              )}
             </nav>
           </div>
 
@@ -1150,18 +1160,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => setActiveTab('licensing')}
-                      className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/20 transition-all cursor-pointer"
-                    >
-                      Cek Lisensi
-                    </button>
-                    <button
-                      onClick={onClose}
-                      className="px-4 py-2 rounded-xl bg-white text-[#15945A] hover:bg-emerald-50 text-xs font-bold shadow-sm transition-all cursor-pointer"
-                    >
-                      Buka Layar Kiosk
-                    </button>
+                    {currentUser?.role === 'SUPER_ADMIN' ? (
+                      <>
+                        <button
+                          onClick={() => setActiveTab('superadmin')}
+                          className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/20 transition-all cursor-pointer"
+                        >
+                          Kelola Tenants
+                        </button>
+                        <button
+                          onClick={() => setActiveTab('gallery')}
+                          className="px-4 py-2 rounded-xl bg-white text-[#15945A] hover:bg-emerald-50 text-xs font-bold shadow-sm transition-all cursor-pointer"
+                        >
+                          Buka Galeri Foto
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => setActiveTab('licensing')}
+                          className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/20 transition-all cursor-pointer"
+                        >
+                          Cek Lisensi
+                        </button>
+                        <button
+                          onClick={onClose}
+                          className="px-4 py-2 rounded-xl bg-white text-[#15945A] hover:bg-emerald-50 text-xs font-bold shadow-sm transition-all cursor-pointer"
+                        >
+                          Buka Layar Kiosk
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -1242,7 +1271,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Quick Controls Section */}
+                {/* Quick Controls Section (Tenant / Local Operator Only) */}
+                {currentUser?.role !== 'SUPER_ADMIN' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Left: Quick Toggles */}
                   <div className="p-6 bg-[#111827] border border-gray-800/80 rounded-3xl space-y-4">
@@ -1439,6 +1469,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
                 </div>
+                )}
               </div>
             )}
 

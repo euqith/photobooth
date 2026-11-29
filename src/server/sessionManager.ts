@@ -9,6 +9,7 @@ import { BoomerangService } from './template/boomerangService';
 import { PrinterService } from './printer/printerService';
 import { PaymentManager } from './payment/paymentManager';
 import { SettingsManager } from './config/settingsManager';
+import { SaasManager } from './saas/saasManager';
 
 export class SessionManager {
   private io: SocketIOServer;
@@ -461,6 +462,11 @@ export class SessionManager {
 
       this.currentSession.state = 'RESULT_SHARE';
       this.broadcastState();
+
+      // Async sync completed session to MySQL / Cloud Hosting Dashboard
+      this.syncCompletedSessionToCloud(this.currentSession).catch((err) =>
+        console.warn('[Sync] Failed to sync completed session:', err?.message)
+      );
     } catch (err) {
       console.error('Processing collage error:', err);
       this.currentSession.state = 'ERROR';
@@ -510,5 +516,39 @@ export class SessionManager {
       state: 'IDLE',
       countdown: 0,
     });
+  }
+
+  private async syncCompletedSessionToCloud(session: PhotoSession): Promise<void> {
+    const saas = SaasManager.getInstance();
+    const localLic = await saas.getLocalLicenseStatus();
+    const payload = {
+      id: session.id,
+      userId: localLic.license?.userId || 'usr_demo_tenant',
+      licenseKey: localLic.license?.licenseKey || undefined,
+      templateId: session.templateId,
+      filter: session.filter,
+      poseCount: session.poseCount,
+      amount: session.payment?.amount ?? 0,
+      voucherCode: session.payment?.voucherCode || undefined,
+      paymentStatus: session.payment?.status || 'PAID',
+      stripUrl: `/output/sessions/${session.id}/print_4x6_2up.jpg`,
+      boomerangUrl: session.boomerangMp4Path ? `/output/sessions/${session.id}/boomerang.mp4` : undefined,
+      createdAt: session.createdAt,
+    };
+
+    // Save locally to MySQL if configured
+    if (saas.isUsingMysql()) {
+      await saas.saveSyncedSession(payload);
+    }
+
+    // Also push to remote Cloud Hosting if CLOUD_API_URL is configured
+    const cloudUrl = process.env.CLOUD_API_URL;
+    if (cloudUrl) {
+      await fetch(`${cloudUrl.replace(/\/$/, '')}/api/v1/sync/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    }
   }
 }

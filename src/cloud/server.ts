@@ -154,18 +154,144 @@ app.post('/api/admin/templates/rescan', async (_req, res) => {
   res.json({ success: true, templates });
 });
 
-app.get('/api/admin/transactions', (_req, res) => {
+app.get('/api/admin/transactions', async (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const decoded = token ? saasManager.verifyToken(token) : null;
+  const userId = decoded && decoded.role !== 'SUPER_ADMIN' ? decoded.sub : undefined;
+
+  const localTxs = paymentManager.getAllTransactions();
+  const syncedRows = await saasManager.getSyncedSessions(userId);
+
+  // Merge MySQL synced_sessions with local paymentManager transactions (deduped by sessionId/orderId)
+  const merged = [...localTxs];
+  const existingSessionIds = new Set(localTxs.map((t) => t.sessionId));
+  for (const row of syncedRows) {
+    if (!existingSessionIds.has(row.id)) {
+      merged.push({
+        orderId: `SYNC-${String(row.id).toUpperCase()}`,
+        sessionId: row.id,
+        amount: Number(row.amount || 0),
+        provider: 'midtrans',
+        qrCodeUrl: '',
+        qrImageUrl: '',
+        qrString: '',
+        status: (row.payment_status || 'PAID') as any,
+        voucherCode: row.voucher_code || undefined,
+        expiresAt: Number(row.created_at || Date.now()) + 300000,
+        paidAt: Number(row.created_at || Date.now()),
+      });
+    }
+  }
+
+  merged.sort((a, b) => (b.paidAt || b.expiresAt) - (a.paidAt || a.expiresAt));
+
+  if (req.query.export === 'csv') {
+    let csv = 'Order ID,Session ID,Amount,Provider,Status,Created At,Paid At\n';
+    merged.forEach((t) => {
+      csv += `"${t.orderId}","${t.sessionId}",${t.amount},"${t.provider}","${t.status}","${new Date(t.expiresAt - 5 * 60000).toISOString()}","${t.paidAt ? new Date(t.paidAt).toISOString() : ''}"\n`;
+    });
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="photobooth_transactions.csv"');
+    return res.send(csv);
+  }
+
+  const paidTxs = merged.filter((t) => t.status === 'PAID');
+  const totalGrossAmount = paidTxs.reduce((acc, t) => acc + (t.amount || 0), 0);
+  const voucherCount = paidTxs.filter((t) => !!t.voucherCode).length;
+  const stats = {
+    totalAmount: totalGrossAmount,
+    totalGrossAmount,
+    count: paidTxs.length,
+    paidCount: paidTxs.length,
+    voucherCount,
+    totalTransactions: merged.length,
+  };
+
   res.json({
-    transactions: paymentManager.getAllTransactions(),
-    stats: paymentManager.getDailyRevenue(),
-    daily: paymentManager.getDailyRevenue(),
+    success: true,
+    transactions: merged,
+    stats,
+    daily: stats,
   });
 });
 
-app.get('/api/admin/sessions', async (_req, res) => {
-  const synced = await saasManager.getSyncedSessions();
-  res.json(synced);
-});
+const handleGetPhotoHistory = async (req: express.Request, res: express.Response) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const decoded = token ? saasManager.verifyToken(token) : null;
+  const userId = decoded && decoded.role !== 'SUPER_ADMIN' ? decoded.sub : undefined;
+
+  const sessionsMap = new Map<string, any>();
+
+  // 1. Scan local output/sessions if present
+  const sessionsRoot = path.resolve(__dirname, '../../output/sessions');
+  if (fs.existsSync(sessionsRoot)) {
+    const dirs = fs.readdirSync(sessionsRoot, { withFileTypes: true }).filter((d) => d.isDirectory());
+    for (const dir of dirs) {
+      const sDir = path.join(sessionsRoot, dir.name);
+      const files = fs.readdirSync(sDir);
+      const printExists = files.includes('print_4x6_2up.jpg');
+      const stripExists = files.includes('print_4x6_2up_strip.jpg');
+      const stripLeftExists = files.includes('print_4x6_2up_strip_left.jpg');
+      const stripRightExists = files.includes('print_4x6_2up_strip_right.jpg');
+      const mp4Exists = files.includes('boomerang.mp4');
+      const gifExists = files.includes('boomerang.gif');
+      const poses = files
+        .filter((f) => /^pose_\d+\.jpg$/i.test(f))
+        .sort()
+        .map((f) => `/output/sessions/${dir.name}/${f}`);
+      const firstThumb = files.find((f) => /^pose_1_thumb\.jpg$/i.test(f));
+      const stat = fs.statSync(sDir);
+
+      sessionsMap.set(dir.name, {
+        id: dir.name,
+        createdAt: stat.birthtimeMs || stat.mtimeMs,
+        printUrl: printExists ? `/output/sessions/${dir.name}/print_4x6_2up.jpg` : null,
+        stripUrl: stripExists ? `/output/sessions/${dir.name}/print_4x6_2up_strip.jpg` : null,
+        stripLeftUrl: stripLeftExists ? `/output/sessions/${dir.name}/print_4x6_2up_strip_left.jpg` : null,
+        stripRightUrl: stripRightExists ? `/output/sessions/${dir.name}/print_4x6_2up_strip_right.jpg` : null,
+        thumbUrl: firstThumb
+          ? `/output/sessions/${dir.name}/${firstThumb}`
+          : printExists
+          ? `/output/sessions/${dir.name}/print_4x6_2up.jpg`
+          : poses[0] || null,
+        hasBoomerang: mp4Exists || gifExists,
+        boomerangMp4Url: mp4Exists ? `/output/sessions/${dir.name}/boomerang.mp4` : null,
+        boomerangGifUrl: gifExists ? `/output/sessions/${dir.name}/boomerang.gif` : null,
+        poses,
+        poseCount: poses.length,
+      });
+    }
+  }
+
+  // 2. Merge MySQL synced_sessions
+  const syncedRows = await saasManager.getSyncedSessions(userId);
+  for (const row of syncedRows) {
+    if (!sessionsMap.has(row.id)) {
+      sessionsMap.set(row.id, {
+        id: row.id,
+        createdAt: Number(row.created_at || Date.now()),
+        printUrl: row.strip_url || null,
+        stripUrl: row.strip_url || null,
+        stripLeftUrl: null,
+        stripRightUrl: null,
+        thumbUrl: row.strip_url || null,
+        hasBoomerang: !!row.boomerang_url,
+        boomerangMp4Url: row.boomerang_url || null,
+        boomerangGifUrl: null,
+        poses: [],
+        poseCount: Number(row.pose_count || 3),
+      });
+    }
+  }
+
+  const result = Array.from(sessionsMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+  res.json({ success: true, sessions: result });
+};
+
+app.get('/api/admin/photo-history', handleGetPhotoHistory);
+app.get('/api/admin/sessions', handleGetPhotoHistory);
 
 app.post('/api/admin/test-midtrans', async (_req, res) => {
   try {

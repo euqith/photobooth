@@ -3,10 +3,10 @@
   "machineFingerprint": "A1B4D6E364C7036023E6C7E5",
   "token": "1403818dde0009930820bf501d32b2e55792fc2824f4d9e934b58f38a8d58a96",
   "status": "ACTIVE",
-  "expiresAt": 1798529610384,
-  "lastVerifiedAt": 1795937669152,
+  "expiresAt": null,
+  "lastVerifiedAt": 1795956733147,
   "userId": "usr_demo_tenant",
   "userName": "Studio Demo",
   "businessName": "PhotoEZ Studio Jakarta",
-  "planName": "Bulanan (30 Hari)"
+  "planName": "Lifetime Permanent"
 }
