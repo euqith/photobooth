@@ -14,6 +14,7 @@ import {
   Info,
 } from 'lucide-react';
 import { QrisTransaction } from '../../shared/types';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface PaymentQrisScreenProps {
   transaction?: QrisTransaction;
@@ -34,6 +35,7 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
   const [voucherCode, setVoucherCode] = useState('');
   const [showVoucherInput, setShowVoucherInput] = useState(false);
   const [copiedOrderId, setCopiedOrderId] = useState(false);
+  const [copiedSimulatorUrl, setCopiedSimulatorUrl] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
 
   const onCancelRef = React.useRef(onCancel);
@@ -78,11 +80,26 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
     minute: '2-digit',
   });
 
-  const handleCopyOrderId = () => {
+  const handleCopyOrderId = async () => {
     if (!transaction?.orderId) return;
-    navigator.clipboard.writeText(transaction.orderId);
-    setCopiedOrderId(true);
-    setTimeout(() => setCopiedOrderId(false), 2000);
+    const ok = await copyToClipboard(transaction.orderId);
+    if (ok) {
+      setCopiedOrderId(true);
+      setTimeout(() => setCopiedOrderId(false), 2000);
+    }
+  };
+
+  const handleCopySimulatorUrl = async () => {
+    const toCopy = transaction?.qrCodeUrl || '';
+    if (!toCopy) {
+      alert('URL gambar QR Simulator belum tersedia.');
+      return;
+    }
+    const ok = await copyToClipboard(toCopy);
+    if (ok) {
+      setCopiedSimulatorUrl(true);
+      setTimeout(() => setCopiedSimulatorUrl(false), 2500);
+    }
   };
 
   const handleVoucherSubmit = (e: React.FormEvent) => {
@@ -319,20 +336,25 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        const toCopy = transaction.qrCodeUrl || '';
-                        if (!toCopy) {
-                          alert('URL gambar QR belum tersedia.');
-                          return;
-                        }
-                        navigator.clipboard.writeText(toCopy);
-                        alert('✅ URL Gambar QRIS disalin!\nTempel di kotak "QR Code Image Url" pada Midtrans Simulator.');
-                      }}
-                      className="flex-1 py-1.5 px-2 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-                      title="Salin URL gambar QR untuk input di Midtrans Simulator"
+                      onClick={handleCopySimulatorUrl}
+                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        copiedSimulatorUrl
+                          ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                          : 'bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white'
+                      }`}
+                      title="Salin URL gambar QR untuk diinput pada Midtrans Simulator"
                     >
-                      <Copy className="w-3 h-3 text-pink-400" />
-                      <span>Salin URL Simulator</span>
+                      {copiedSimulatorUrl ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-white" />
+                          <span>✅ URL Tersalin!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-pink-400" />
+                          <span>Salin URL Simulator</span>
+                        </>
+                      )}
                     </button>
                     <a
                       href="https://simulator.sandbox.midtrans.com/v2/qris/index"
@@ -343,6 +365,30 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
                       <span>Simulator ↗</span>
                     </a>
                   </div>
+
+                  {/* Direct URL Box for Manual Selection / Inspection */}
+                  {transaction.qrCodeUrl && (
+                    <div className="pt-1">
+                      <div className="flex items-center gap-1 bg-[#090D18] border border-gray-700/80 rounded-lg p-1">
+                        <input
+                          type="text"
+                          readOnly
+                          value={transaction.qrCodeUrl}
+                          onClick={(e) => (e.target as HTMLInputElement).select()}
+                          className="bg-transparent text-[10px] text-gray-400 font-mono w-full px-1.5 focus:outline-none select-all truncate"
+                          title="Klik untuk memilih seluruh URL"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCopySimulatorUrl}
+                          className="text-[10px] bg-gray-800 hover:bg-pink-600 text-gray-200 hover:text-white font-bold px-2 py-1 rounded transition-all shrink-0 cursor-pointer"
+                        >
+                          {copiedSimulatorUrl ? 'OK' : 'Copy'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <p className="text-[10px] text-gray-400 leading-tight">
                     💡 Catatan: Website simulator Midtrans meminta <b>QR Code Image Url</b> (gunakan tombol di atas). Atau klik tombol hijau untuk bayar instan tanpa buka simulator.
                   </p>

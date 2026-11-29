@@ -47,6 +47,7 @@ import {
   PhotoHistorySession,
   VoucherConfig,
 } from '../../shared/types';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface AdminDashboardProps {
   onClose: () => void;
@@ -1108,9 +1109,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </code>
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={async () => {
                             const url = networkInfo?.adminUrl || `http://${window.location.hostname}:4000/admin`;
-                            navigator.clipboard.writeText(url);
+                            await copyToClipboard(url);
                             setCopiedAdminUrl(true);
                             setTimeout(() => setCopiedAdminUrl(false), 2000);
                           }}
@@ -1662,9 +1663,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                               <button
                                 type="button"
-                                onClick={() => {
+                                onClick={async () => {
                                   const urlToCopy = testMidtransResult.qrCodeUrl || testMidtransResult.qrString || '';
-                                  navigator.clipboard.writeText(urlToCopy);
+                                  await copyToClipboard(urlToCopy);
                                   alert(
                                     '✅ URL QRIS Berhasil Disalin!\n\n' +
                                     'Langkah test manual di simulator:\n' +
@@ -1724,8 +1725,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <code className="text-xs text-pink-300 font-mono select-all truncate">{webhookUrl}</code>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(webhookUrl);
+                      onClick={async () => {
+                        await copyToClipboard(webhookUrl);
                         alert('URL Webhook berhasil disalin ke clipboard!');
                       }}
                       className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
@@ -2683,7 +2684,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <div className="flex items-center gap-2">
                               <h3 className="text-sm font-bold text-white">Sesi {selectedSession.sessionId}</h3>
                               <button
-                                onClick={() => navigator.clipboard.writeText(selectedSession.sessionId)}
+                                onClick={() => copyToClipboard(selectedSession.sessionId)}
                                 className="p-1 hover:text-pink-400 text-gray-400 transition-colors cursor-pointer"
                                 title="Salin Session ID"
                               >

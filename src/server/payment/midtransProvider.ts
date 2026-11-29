@@ -65,7 +65,13 @@ export class MidtransPaymentProvider implements IPaymentProvider {
     }
 
     const qrString = data.qr_string || '';
-    const midtransQrActionUrl = data.actions?.find((a: any) => a.name === 'generate-qr-code')?.url || '';
+    const qrAction =
+      data.actions?.find((a: any) => a.name === 'generate-qr-code') ||
+      data.actions?.find((a: any) => a.name?.includes('qr-code')) ||
+      data.actions?.[0];
+    const midtransQrActionUrl =
+      qrAction?.url ||
+      (data.transaction_id ? `https://api.sandbox.midtrans.com/v2/qris/${data.transaction_id}/qr-code` : '');
     const qrImageUrl = qrString
       ? await qrcode.toDataURL(qrString, {
           margin: 2,
