@@ -193,6 +193,27 @@ app.get('/api/admin/transactions/export-csv', (req, res) => {
   res.send(csv);
 });
 
+// Manual Check Payment Status Endpoint (for "CHECK TRANSACTION" button)
+app.post('/api/payment/check-status', async (req, res) => {
+  try {
+    const current = paymentManager.getCurrentTransaction();
+    const orderId = req.body?.orderId || current?.orderId;
+    if (!current || !orderId) {
+      return res.json({ success: false, message: 'Tidak ada transaksi aktif' });
+    }
+    const providerType = current.provider || 'midtrans';
+    const provider = paymentManager.getProvider(providerType);
+    const status = await provider.checkStatus(orderId);
+    if (status === 'PAID') {
+      paymentManager.settlePayment(orderId);
+      return res.json({ success: true, status: 'PAID', message: 'Pembayaran berhasil dikonfirmasi!' });
+    }
+    res.json({ success: true, status: current.status, message: 'Menunggu pembayaran...' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Gagal memeriksa status' });
+  }
+});
+
 // Payment Webhook Receiver (Midtrans, Xendit, Cloud Relay)
 app.post('/api/payment/webhook', (req, res) => {
   console.log('[Webhook Received]:', req.body);

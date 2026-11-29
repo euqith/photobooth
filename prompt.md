@@ -110,3 +110,5 @@ Please define the build process and configuration (e.g., using `electron-builder
 3. Provide the exact `package.json` build scripts and configurations required to compile and generate this Windows `.exe` installer, specifically noting how to cross-compile or build it if I am developing on macOS.
 
 ![contoh tampilan pembayaran QRIS](image.png)
+Elemen template untuk landing page folder : elementtemplate/invezaxxxx
+Element Admin page di folder : elementtemplate/downloadable

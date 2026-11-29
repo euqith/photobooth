@@ -3,3 +3,5 @@ node_modules/
 dist/
 output/
 *.log
+elementtemplate*
+elementtemplate (dont push to git)/

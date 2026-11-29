@@ -1,17 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  QrCode,
-  Sparkles,
-  X,
-  ShieldCheck,
-  Clock,
-  CheckCircle2,
-  Tag,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Check,
+  Tag,
+  Clock,
+  Sparkles,
   ExternalLink,
-  Smartphone,
-  Info,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { QrisTransaction } from '../../shared/types';
 import { copyToClipboard } from '../utils/clipboard';
@@ -32,22 +33,26 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
   voucherFeedback,
 }) => {
   const [timeLeft, setTimeLeft] = useState(300);
+  const [showDetail, setShowDetail] = useState(false);
+  const [showHowToPay, setShowHowToPay] = useState(false);
   const [voucherCode, setVoucherCode] = useState('');
-  const [showVoucherInput, setShowVoucherInput] = useState(false);
   const [copiedOrderId, setCopiedOrderId] = useState(false);
   const [copiedSimulatorUrl, setCopiedSimulatorUrl] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const onCancelRef = React.useRef(onCancel);
+  const onCancelRef = useRef(onCancel);
   useEffect(() => {
     onCancelRef.current = onCancel;
   }, [onCancel]);
 
   useEffect(() => {
     if (!transaction) return;
-    const expiresAt = transaction.expiresAt && transaction.expiresAt > Date.now()
-      ? transaction.expiresAt
-      : Date.now() + 5 * 60 * 1000;
+    const expiresAt =
+      transaction.expiresAt && transaction.expiresAt > Date.now()
+        ? transaction.expiresAt
+        : Date.now() + 5 * 60 * 1000;
 
     const initialRemaining = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
     setTimeLeft(initialRemaining);
@@ -70,11 +75,13 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
   const seconds = timeLeft % 60;
   const timeFormatted = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 
-  const formattedAmount = (transaction?.amount || 50000).toLocaleString('id-ID');
-  const orderDate = new Date(transaction?.expiresAt ? transaction.expiresAt - 5 * 60 * 1000 : Date.now());
+  const formattedAmount = (transaction?.amount ?? 35000).toLocaleString('id-ID');
+  const orderDate = new Date(
+    transaction?.expiresAt ? transaction.expiresAt - 5 * 60 * 1000 : Date.now()
+  );
   const formattedDate = orderDate.toLocaleDateString('id-ID', {
     day: 'numeric',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
@@ -106,6 +113,36 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
     e.preventDefault();
     if (!voucherCode.trim()) return;
     onApplyVoucher(voucherCode.trim());
+    setVoucherCode('');
+  };
+
+  const handleCheckTransaction = async () => {
+    setIsCheckingStatus(true);
+    setStatusMessage(null);
+    try {
+      const apiUrl =
+        window.location.port === '5173'
+          ? 'http://localhost:4000/api/payment/check-status'
+          : '/api/payment/check-status';
+
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: transaction?.orderId }),
+      });
+      const data = await res.json();
+      if (data.status === 'PAID') {
+        setStatusMessage('Pembayaran berhasil dikonfirmasi! Memulai sesi foto...');
+      } else {
+        setStatusMessage(data.message || 'Pembayaran belum terdeteksi. Silakan coba lagi.');
+        setTimeout(() => setStatusMessage(null), 3500);
+      }
+    } catch (err: any) {
+      setStatusMessage('Gagal memeriksa status: ' + err.message);
+      setTimeout(() => setStatusMessage(null), 3500);
+    } finally {
+      setIsCheckingStatus(false);
+    }
   };
 
   const handleAutoSimulateMidtrans = async () => {
@@ -124,7 +161,7 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
       });
       const data = await res.json();
       if (data.success) {
-        // Successful simulation, polling will automatically settle
+        setStatusMessage('Simulasi berhasil! Transaksi dinyatakan lunas.');
       } else {
         alert('Gagal simulasi: ' + (data.error || 'Terjadi kesalahan'));
       }
@@ -136,330 +173,397 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full bg-[#080B11] flex flex-col p-6 lg:p-10 overflow-hidden select-none font-sans">
-      {/* Top Header */}
-      <div className="flex items-center justify-between pb-5 border-b border-gray-800/80 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-pink-600 to-rose-500 flex items-center justify-center text-white shadow-lg shadow-pink-500/20">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl lg:text-3xl font-display font-black text-white tracking-wide">
-              Pembayaran QRIS Mandiri
+    <div className="relative w-full h-full min-h-screen bg-gradient-to-r from-[#173a67] via-[#1a4a75] to-[#1d5b78] flex flex-col items-center justify-center p-4 overflow-y-auto select-none font-sans">
+      {/* Background Dot-Matrix World Pattern Overlay */}
+      <div
+        className="absolute inset-0 pointer-events-none opacity-20"
+        style={{
+          backgroundImage: `radial-gradient(rgba(255, 255, 255, 0.4) 1px, transparent 1px)`,
+          backgroundSize: '16px 16px',
+        }}
+      />
+
+      {/* Main Payment Card (Identical to reference image.png) */}
+      <div className="relative z-10 w-full max-w-[420px] bg-white rounded-lg shadow-2xl overflow-hidden flex flex-col border border-gray-100">
+        
+        {/* ================= 1. CARD HEADER ================= */}
+        <div className="w-full bg-white px-4 py-3 flex items-center justify-between border-b border-gray-100">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="p-1 -ml-1 text-gray-400 hover:text-gray-700 transition-colors cursor-pointer"
+            title="Kembali / Batalkan"
+          >
+            <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+          </button>
+
+          <div className="text-center">
+            <h1 className="text-sm font-semibold text-gray-800 tracking-tight">
+              SvcHostID
             </h1>
-            <p className="text-gray-400 text-xs lg:text-sm">
-              Scan kode QR menggunakan m-Banking atau e-Wallet apapun yang mendukung QRIS nasional
-            </p>
+          </div>
+
+          {/* ShopeePay Badge */}
+          <div className="flex items-center gap-1.5 text-[#ee4d2d]">
+            <div className="w-4 h-4 rounded bg-[#ee4d2d] flex items-center justify-center text-white font-black text-[10px] leading-none shadow-sm">
+              S
+            </div>
+            <span className="font-bold text-xs tracking-tight">ShopeePay</span>
           </div>
         </div>
 
-        <button
-          onClick={onCancel}
-          className="flex items-center gap-2 px-5 py-2.5 bg-gray-800/80 hover:bg-rose-950/60 hover:text-rose-300 text-gray-300 border border-gray-700/60 rounded-2xl font-bold text-sm transition-all active:scale-95 cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-          <span>Batal</span>
-        </button>
-      </div>
-
-      {/* Main 2-Column Container */}
-      <div className="flex-1 flex items-center justify-center py-4 overflow-y-auto">
-        <div className="bg-[#0F1422] border border-gray-800/80 rounded-3xl p-6 lg:p-8 max-w-5xl w-full shadow-2xl grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-          
-          {/* ================= LEFT COLUMN: ORDER DETAILS ================= */}
-          <div className="md:col-span-6 flex flex-col justify-between space-y-5">
-            {/* Order Info Card (Styled like Invoice Reference) */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="px-3 py-1 bg-pink-500/10 text-pink-400 border border-pink-500/20 rounded-xl text-xs font-mono font-bold tracking-wider uppercase flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-pink-400" />
-                  <span>Detail Tagihan</span>
-                </span>
-
-                <div className="flex items-center gap-1.5 px-3 py-1 bg-rose-950/60 border border-rose-500/40 rounded-xl text-rose-300 font-mono font-bold text-xs">
-                  <Clock className="w-3.5 h-3.5 text-rose-400 animate-spin" />
-                  <span>Sisa Waktu: {timeFormatted}</span>
-                </div>
-              </div>
-
-              {/* Order Meta Rows */}
-              <div className="bg-[#151D30] border border-gray-800/80 rounded-2xl p-4 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between pb-2 border-b border-gray-800/60">
-                  <span className="text-gray-400 font-semibold">No. Pesanan</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-white font-bold">{transaction?.orderId || 'PB-XXXXXX'}</span>
-                    <button
-                      type="button"
-                      onClick={handleCopyOrderId}
-                      className="p-1 hover:bg-gray-700/60 rounded text-gray-400 hover:text-white transition-all cursor-pointer"
-                      title="Salin No. Pesanan"
-                    >
-                      {copiedOrderId ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pb-2 border-b border-gray-800/60">
-                  <span className="text-gray-400 font-semibold">Waktu Pemesanan</span>
-                  <span className="text-gray-200 font-medium">{formattedDate}</span>
-                </div>
-
-                <div className="flex items-center justify-between pb-2 border-b border-gray-800/60">
-                  <span className="text-gray-400 font-semibold">Paket Sesi</span>
-                  <span className="text-gray-200 font-medium">1x Sesi Foto + Cetak 2 Strip (4x6)</span>
-                </div>
-
-                {transaction?.originalAmount && transaction?.discountAmount ? (
-                  <>
-                    <div className="flex items-center justify-between pb-2 border-b border-gray-800/60">
-                      <span className="text-gray-400 font-semibold">Harga Normal</span>
-                      <span className="text-gray-400 line-through font-mono">
-                        Rp {transaction.originalAmount.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between pb-2 border-b border-gray-800/60 bg-emerald-500/5 px-2 py-1 rounded-lg">
-                      <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
-                        <Tag className="w-3.5 h-3.5" />
-                        Potongan Voucher ({transaction.voucherCode})
-                      </span>
-                      <span className="text-emerald-400 font-bold font-mono">
-                        -Rp {transaction.discountAmount.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                  </>
-                ) : null}
-
-                <div className="flex items-center justify-between">
-                  <span className="text-gray-400 font-semibold">Metode Pembayaran</span>
-                  <span className="text-emerald-400 font-bold uppercase tracking-wider">QRIS Dinamis</span>
-                </div>
-              </div>
-
-              {/* Amount Highlight Box */}
-              <div className="p-4 bg-gradient-to-r from-pink-950/40 to-[#151D30] border border-pink-500/30 rounded-2xl flex flex-col justify-center">
-                <span className="text-[11px] uppercase tracking-widest text-gray-400 font-bold">
-                  Jumlah yang Harus Dibayar
-                </span>
-                <div className="text-3xl lg:text-4xl font-display font-black text-white mt-1">
-                  Rp {formattedAmount}
-                </div>
-                <span className="text-[11px] text-pink-300/80 mt-1 flex items-center gap-1">
-                  <Info className="w-3 h-3 shrink-0" />
-                  Pastikan membayar sesuai nominal tertera
-                </span>
-              </div>
-            </div>
-
-            {/* Voucher & Sandbox Actions */}
-            <div className="space-y-3 pt-1">
-              {!showVoucherInput ? (
-                <button
-                  type="button"
-                  onClick={() => setShowVoucherInput(true)}
-                  className="w-full py-2.5 px-4 bg-[#151D30] hover:bg-gray-800 text-gray-300 hover:text-white border border-gray-700/60 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
-                >
-                  <Tag className="w-4 h-4 text-pink-400" />
-                  <span>Punya Kode Voucher / Bayar Kasir Tunai?</span>
-                </button>
-              ) : (
-                <form onSubmit={handleVoucherSubmit} className="flex gap-2 w-full animate-fade-in">
-                  <input
-                    type="text"
-                    placeholder="Masukkan Kode Voucher / PIN"
-                    value={voucherCode}
-                    onChange={(e) => setVoucherCode(e.target.value)}
-                    autoFocus
-                    className="flex-1 px-4 py-2 bg-[#151D30] border border-gray-700 rounded-xl text-white text-xs font-mono uppercase focus:outline-none focus:border-pink-500"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
-                  >
-                    Klaim
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowVoucherInput(false)}
-                    className="px-3 py-2 bg-gray-800 text-gray-400 hover:text-white rounded-xl text-xs cursor-pointer"
-                  >
-                    Tutup
-                  </button>
-                </form>
-              )}
-
-              {voucherFeedback && (
-                <div
-                  className={`p-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fade-in ${
-                    voucherFeedback.success
-                      ? 'bg-emerald-950/80 border border-emerald-500/50 text-emerald-300'
-                      : 'bg-rose-950/80 border border-rose-500/50 text-rose-300'
-                  }`}
-                >
-                  {voucherFeedback.success ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                  ) : (
-                    <X className="w-4 h-4 shrink-0 text-rose-400" />
-                  )}
-                  <span>{voucherFeedback.message}</span>
-                </div>
-              )}
-
-              {/* Dev/Test Simulator Buttons (Midtrans & Sandbox) */}
-              {transaction?.provider === 'sandbox' && onSimulatePaid && (
-                <button
-                  type="button"
-                  onClick={onSimulatePaid}
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>⚡ Simulasi Bayar Sukses (Sandbox Mock)</span>
-                </button>
-              )}
-
-              {transaction?.provider === 'midtrans' && (
-                <div className="p-3 bg-[#151D30]/80 border border-gray-800 rounded-2xl space-y-2">
-                  <button
-                    type="button"
-                    onClick={handleAutoSimulateMidtrans}
-                    disabled={isSimulating}
-                    className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/25 active:scale-95"
-                  >
-                    {isSimulating ? (
-                      <div className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                    )}
-                    <span>⚡ Simulasi Bayar Sukses (Midtrans Test)</span>
-                  </button>
-
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCopySimulatorUrl}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        copiedSimulatorUrl
-                          ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                          : 'bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white'
-                      }`}
-                      title="Salin URL gambar QR untuk diinput pada Midtrans Simulator"
-                    >
-                      {copiedSimulatorUrl ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-white" />
-                          <span>✅ URL Tersalin!</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5 text-pink-400" />
-                          <span>Salin URL Simulator</span>
-                        </>
-                      )}
-                    </button>
-                    <a
-                      href="https://simulator.sandbox.midtrans.com/v2/qris/index"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="py-1.5 px-3 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <span>Simulator ↗</span>
-                    </a>
-                  </div>
-
-                  {/* Direct URL Box for Manual Selection / Inspection */}
-                  {transaction.qrCodeUrl && (
-                    <div className="pt-1">
-                      <div className="flex items-center gap-1 bg-[#090D18] border border-gray-700/80 rounded-lg p-1">
-                        <input
-                          type="text"
-                          readOnly
-                          value={transaction.qrCodeUrl}
-                          onClick={(e) => (e.target as HTMLInputElement).select()}
-                          className="bg-transparent text-[10px] text-gray-400 font-mono w-full px-1.5 focus:outline-none select-all truncate"
-                          title="Klik untuk memilih seluruh URL"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleCopySimulatorUrl}
-                          className="text-[10px] bg-gray-800 hover:bg-pink-600 text-gray-200 hover:text-white font-bold px-2 py-1 rounded transition-all shrink-0 cursor-pointer"
-                        >
-                          {copiedSimulatorUrl ? 'OK' : 'Copy'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <p className="text-[10px] text-gray-400 leading-tight">
-                    💡 Catatan: Website simulator Midtrans meminta <b>QR Code Image Url</b> (gunakan tombol di atas). Atau klik tombol hijau untuk bayar instan tanpa buka simulator.
-                  </p>
-                </div>
-              )}
-            </div>
+        {/* ================= 2. PRICE STRIP & SHOW DETAIL ================= */}
+        <div className="w-full bg-white px-6 py-4 flex items-center justify-between border-b border-gray-100">
+          <div className="flex items-baseline">
+            <span className="text-sm font-medium text-gray-700 mr-1.5">Rp</span>
+            <span className="text-2xl font-bold text-gray-900 tracking-tight">
+              {formattedAmount}
+            </span>
           </div>
 
-          {/* ================= RIGHT COLUMN: QR CODE DISPLAY ================= */}
-          <div className="md:col-span-6 flex flex-col items-center justify-center">
-            {/* White Official QRIS Card */}
-            <div className="bg-white rounded-3xl p-5 shadow-2xl flex flex-col items-center justify-center border-4 border-gray-100 max-w-sm w-full">
-              {/* QRIS Header Logo */}
-              <div className="w-full flex items-center justify-between pb-3 border-b-2 border-gray-200 mb-3 px-1">
-                <div className="flex items-center gap-1.5">
-                  <div className="bg-black text-white px-2 py-0.5 rounded font-black text-xs tracking-wider">
-                    QRIS
-                  </div>
-                  <span className="text-[10px] font-black tracking-tight text-gray-800 uppercase">
-                    Pembayaran Nasional
+          <button
+            type="button"
+            onClick={() => setShowDetail(!showDetail)}
+            className="text-xs font-medium text-gray-700 hover:text-gray-900 flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <span>{showDetail ? 'Hide Detail' : 'Show Detail'}</span>
+            {showDetail ? (
+              <ChevronUp className="w-3.5 h-3.5 text-gray-600" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-gray-600" />
+            )}
+          </button>
+        </div>
+
+        {/* Collapsible Invoice Details Drawer */}
+        {showDetail && (
+          <div className="w-full bg-gray-50/90 px-6 py-4 border-b border-gray-200 text-xs space-y-2.5 transition-all">
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500 font-medium">No. Pesanan:</span>
+              <div className="flex items-center gap-1 font-mono font-bold text-gray-800">
+                <span>{transaction?.orderId || 'PB-XXXXXX'}</span>
+                <button
+                  type="button"
+                  onClick={handleCopyOrderId}
+                  className="p-1 hover:bg-gray-200 rounded text-gray-500 cursor-pointer"
+                  title="Salin No. Pesanan"
+                >
+                  {copiedOrderId ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500 font-medium">Waktu Transaksi:</span>
+              <span className="text-gray-700 font-medium">{formattedDate}</span>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500 font-medium">Batas Waktu Bayar:</span>
+              <span className="text-rose-600 font-mono font-bold flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                {timeFormatted}
+              </span>
+            </div>
+
+            {transaction?.originalAmount && transaction?.discountAmount ? (
+              <>
+                <div className="flex items-center justify-between pt-1 border-t border-gray-200">
+                  <span className="text-gray-500">Harga Normal:</span>
+                  <span className="text-gray-500 line-through">
+                    Rp {transaction.originalAmount.toLocaleString('id-ID')}
                   </span>
                 </div>
-                <div className="text-[9px] font-mono text-gray-600 font-bold">
-                  ASPI / BI
+                <div className="flex items-center justify-between text-emerald-600 font-semibold">
+                  <span>Diskon Voucher ({transaction.voucherCode}):</span>
+                  <span>-Rp {transaction.discountAmount.toLocaleString('id-ID')}</span>
                 </div>
-              </div>
+              </>
+            ) : null}
 
-              {/* Crisp High-Res QR Code Image with Clear Quiet Zone */}
-              <div className="w-64 h-64 lg:w-72 lg:h-72 flex items-center justify-center bg-white p-2">
-                {transaction?.qrImageUrl ? (
-                  <img
-                    src={transaction.qrImageUrl}
-                    alt="Kode QRIS Photobooth"
-                    className="w-full h-full object-contain select-none"
-                    style={{ imageRendering: 'pixelated' }}
-                  />
+            {/* Voucher input form inside drawer */}
+            <form onSubmit={handleVoucherSubmit} className="pt-2 flex gap-1.5">
+              <input
+                type="text"
+                placeholder="Kode Promo / Voucher"
+                value={voucherCode}
+                onChange={(e) => setVoucherCode(e.target.value)}
+                className="flex-1 px-2.5 py-1.5 bg-white border border-gray-300 rounded text-xs text-gray-800 font-mono uppercase focus:outline-none focus:border-blue-600"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 bg-[#173a67] hover:bg-[#122a4d] text-white font-bold text-xs rounded transition-colors cursor-pointer"
+              >
+                Gunakan
+              </button>
+            </form>
+
+            {voucherFeedback && (
+              <div
+                className={`p-2 rounded text-[11px] font-medium flex items-center gap-1.5 ${
+                  voucherFeedback.success
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                }`}
+              >
+                {voucherFeedback.success ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
                 ) : (
-                  <div className="flex flex-col items-center justify-center text-gray-800 gap-3">
-                    <div className="w-10 h-10 border-4 border-pink-600 border-t-transparent rounded-full animate-spin" />
-                    <span className="text-xs font-bold">Menyiapkan QRIS Resmi...</span>
-                  </div>
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
                 )}
+                <span>{voucherFeedback.message}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================= 3. QRIS CODE SECTION ================= */}
+        <div className="w-full bg-white px-6 pt-6 pb-4 flex flex-col items-center">
+          {/* Official Geometric QRIS Logo */}
+          <div className="mb-4 flex items-center justify-center">
+            <svg
+              className="h-8 w-auto"
+              viewBox="0 0 160 52"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              {/* Q */}
+              <path
+                d="M12 4H36V40H28V48H20V40H12V4ZM20 12V32H28V12H20Z"
+                fill="#1C1C1E"
+              />
+              <path d="M28 32H36V40H28V32Z" fill="#1C1C1E" />
+              {/* R */}
+              <path
+                d="M44 4H68V24H60V28H68V48H60V32H52V48H44V4ZM52 12V20H60V12H52Z"
+                fill="#1C1C1E"
+              />
+              {/* I */}
+              <path d="M76 4H84V48H76V4Z" fill="#1C1C1E" />
+              {/* S */}
+              <path
+                d="M92 4H116V16H100V20H116V48H92V36H108V32H92V4ZM100 12H108V12H100Z"
+                fill="#1C1C1E"
+              />
+            </svg>
+          </div>
+
+          {/* Centered QR Code */}
+          <div className="w-56 h-56 sm:w-60 sm:h-60 bg-white p-1 flex items-center justify-center">
+            {transaction?.qrImageUrl ? (
+              <img
+                src={transaction.qrImageUrl}
+                alt="QRIS Code"
+                className="w-full h-full object-contain select-none"
+                style={{ imageRendering: 'pixelated' }}
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center text-gray-500 gap-2">
+                <RefreshCw className="w-8 h-8 animate-spin text-[#173a67]" />
+                <span className="text-xs font-medium">Membuat Kode QRIS...</span>
+              </div>
+            )}
+          </div>
+
+          {/* NMID Indicator */}
+          <div className="mt-3 text-center">
+            <span className="text-xs font-mono font-medium text-gray-700">
+              NMID: -
+            </span>
+          </div>
+
+          {/* Supported Payment Logos Grid (2 rows x 4 cols, exact match to image.png) */}
+          <div className="w-full mt-4 pt-3 border-t border-gray-100 flex flex-col gap-2.5 px-2">
+            {/* Row 1: OVO, gopay, DANA, LinkAja! */}
+            <div className="grid grid-cols-4 items-center gap-3 text-center">
+              {/* OVO */}
+              <div className="flex items-center justify-center">
+                <span className="font-bold text-[13px] text-[#4C3494] tracking-wider flex items-center gap-0.5">
+                  <span className="w-2.5 h-2.5 rounded-full border-[2.5px] border-[#4C3494] inline-block mr-0.5" />
+                  OVO
+                </span>
               </div>
 
-              {/* Footer Indicator on White Card */}
-              <div className="w-full pt-3 mt-1 border-t border-gray-200 flex items-center justify-between text-[10px] text-gray-600 font-mono font-semibold px-1">
-                <span>NMID: {transaction?.provider === 'midtrans' ? 'ID1020039450309' : 'ID0000000000000'}</span>
-                <span className="text-pink-600 font-bold">VERIFIKASI OTOMATIS</span>
+              {/* gopay */}
+              <div className="flex items-center justify-center gap-1">
+                <span className="w-3 h-3 rounded-full border-2 border-[#00AED6] flex items-center justify-center">
+                  <span className="w-1 h-1 rounded-full bg-[#00AED6]" />
+                </span>
+                <span className="font-bold text-[13px] text-[#00AED6] lowercase tracking-tight">
+                  gopay
+                </span>
+              </div>
+
+              {/* DANA */}
+              <div className="flex items-center justify-center">
+                <span className="bg-[#118EEA] text-white px-2 py-0.5 rounded font-black text-[10px] tracking-wide">
+                  DANA
+                </span>
+              </div>
+
+              {/* LinkAja! */}
+              <div className="flex items-center justify-center">
+                <span className="font-bold text-[11px] text-[#ED1C24] leading-tight text-center font-sans tracking-tight">
+                  Link<br /><span className="text-[10px]">Aja!</span>
+                </span>
               </div>
             </div>
 
-            {/* Supported Banks & E-Wallets Tags */}
-            <div className="mt-4 text-center max-w-sm w-full">
-              <p className="text-[11px] text-gray-400 font-medium mb-2">
-                Dapat discan dengan kamera aplikasi:
-              </p>
-              <div className="flex flex-wrap justify-center gap-1.5 text-[10px] font-bold text-gray-300">
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">BCA Mobile</span>
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">Livin' Mandiri</span>
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">BRImo</span>
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">BNI Mobile</span>
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">GoPay</span>
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">OVO</span>
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">DANA</span>
-                <span className="px-2.5 py-1 bg-[#151D30] border border-gray-800 rounded-lg">ShopeePay</span>
+            {/* Row 2: BCA, mandiri pay, CIMB BANK, BNI */}
+            <div className="grid grid-cols-4 items-center gap-3 text-center">
+              {/* BCA */}
+              <div className="flex items-center justify-center gap-1">
+                <span className="w-2.5 h-2.5 bg-[#005EAA] rotate-45 inline-block" />
+                <span className="font-extrabold text-[12px] text-[#005EAA] tracking-tighter">
+                  BCA
+                </span>
+              </div>
+
+              {/* mandiri pay */}
+              <div className="flex items-center justify-center">
+                <span className="text-[11px] font-bold text-[#002D62] tracking-tight">
+                  mandırı <span className="text-[#F5A623] font-normal text-[10px]">pay</span>
+                </span>
+              </div>
+
+              {/* CIMB BANK */}
+              <div className="flex items-center justify-center gap-0.5">
+                <span className="w-2.5 h-2.5 bg-[#ED1B2F] flex items-center justify-center text-white text-[8px] font-bold">
+                  ▶
+                </span>
+                <span className="font-bold text-[10px] text-[#ED1B2F] tracking-tighter">
+                  CIMB BANK
+                </span>
+              </div>
+
+              {/* BNI */}
+              <div className="flex items-center justify-center">
+                <span className="font-black italic text-[12px] text-[#005E6A] tracking-tight">
+                  B<span className="text-[#F15A24]">N</span>I
+                </span>
               </div>
             </div>
           </div>
-
         </div>
+
+        {/* ================= 4. ACCORDION: HOW TO PAY ================= */}
+        <div className="w-full border-t border-gray-100 bg-white">
+          <button
+            type="button"
+            onClick={() => setShowHowToPay(!showHowToPay)}
+            className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-normal text-gray-700 hover:text-gray-900 transition-colors cursor-pointer"
+          >
+            <span>How to pay</span>
+            <ChevronDown
+              className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${
+                showHowToPay ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {showHowToPay && (
+            <div className="px-5 pb-4 pt-1 text-xs text-gray-600 space-y-2 border-t border-gray-50 bg-gray-50/50">
+              <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
+                <li>Buka aplikasi m-Banking atau e-Wallet (BCA, Mandiri, GoPay, OVO, DANA, ShopeePay, dll).</li>
+                <li>Pilih menu <b>Scan QR / QRIS</b> pada aplikasi Anda.</li>
+                <li>Arahkan kamera ponsel pada kode QRIS di atas.</li>
+                <li>Pastikan nama merchant <b>SvcHostID</b> dan nominal sesuai.</li>
+                <li>Konfirmasi pembayaran dan masukkan PIN. Sesi foto otomatis dimulai setelah lunas.</li>
+              </ol>
+            </div>
+          )}
+        </div>
+
+        {/* Status Notice (if any) */}
+        {statusMessage && (
+          <div className="w-full px-4 py-2 bg-blue-50 border-t border-blue-200 text-blue-800 text-xs text-center font-medium animate-fade-in flex items-center justify-center gap-1.5">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-600" />
+            <span>{statusMessage}</span>
+          </div>
+        )}
+
+        {/* ================= 5. BOTTOM ACTION: CHECK TRANSACTION ================= */}
+        <button
+          type="button"
+          onClick={handleCheckTransaction}
+          disabled={isCheckingStatus}
+          className="w-full bg-[#183153] hover:bg-[#122540] active:bg-[#0c192c] text-white py-4 text-xs font-bold tracking-wider uppercase transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-inner"
+        >
+          {isCheckingStatus ? (
+            <>
+              <RefreshCw className="w-4 h-4 animate-spin text-white" />
+              <span>Memeriksa Status...</span>
+            </>
+          ) : (
+            <span>CHECK TRANSACTION</span>
+          )}
+        </button>
+
       </div>
+
+      {/* ================= OPERATOR / DEVELOPER / SIMULATOR TOOLBAR ================= */}
+      {/* Discreet floating bar for sandbox test, URL copy, and direct bypass */}
+      <div className="relative z-10 mt-4 flex flex-wrap items-center justify-center gap-2 max-w-[420px] w-full text-xs">
+        {/* Sandbox Mock Quick Pay */}
+        {transaction?.provider === 'sandbox' && onSimulatePaid && (
+          <button
+            type="button"
+            onClick={onSimulatePaid}
+            className="px-3 py-1.5 bg-emerald-600/90 hover:bg-emerald-500 text-white rounded-lg font-semibold text-[11px] flex items-center gap-1 shadow cursor-pointer transition-all active:scale-95"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>⚡ Bayar Instan (Sandbox)</span>
+          </button>
+        )}
+
+        {/* Midtrans 1-Click Pay Simulation */}
+        {transaction?.provider === 'midtrans' && (
+          <>
+            <button
+              type="button"
+              onClick={handleAutoSimulateMidtrans}
+              disabled={isSimulating}
+              className="px-3 py-1.5 bg-emerald-600/90 hover:bg-emerald-500 text-white rounded-lg font-semibold text-[11px] flex items-center gap-1 shadow cursor-pointer transition-all active:scale-95"
+            >
+              {isSimulating ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              )}
+              <span>⚡ Bayar Instan (Midtrans Test)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopySimulatorUrl}
+              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white/90 border border-white/20 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer"
+            >
+              {copiedSimulatorUrl ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>URL Tersalin!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5 text-white/80" />
+                  <span>Salin URL Simulator</span>
+                </>
+              )}
+            </button>
+
+            <a
+              href="https://simulator.sandbox.midtrans.com/v2/qris/index"
+              target="_blank"
+              rel="noreferrer"
+              className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-white/90 border border-white/20 rounded-lg text-[11px] flex items-center gap-1 transition-all cursor-pointer"
+              title="Buka Website Midtrans Simulator"
+            >
+              <span>Simulator ↗</span>
+            </a>
+          </>
+        )}
+      </div>
+
     </div>
   );
 };
