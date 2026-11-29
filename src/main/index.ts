@@ -4,6 +4,7 @@ import { startServer } from '../server/index';
 
 let mainWindow: BrowserWindow | null = null;
 const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
+const isStrictKiosk = process.env.KIOSK_LOCKDOWN === 'true';
 
 // Epic 10.2: Hardware GPU Acceleration flags for smooth 60fps video & Live View on i5 Gen 6
 app.commandLine.appendSwitch('enable-gpu-rasterization');
@@ -34,9 +35,15 @@ async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    fullscreen: !isDev,
-    kiosk: !isDev,
-    frame: isDev,
+    minWidth: 960,
+    minHeight: 640,
+    resizable: true,
+    minimizable: true,
+    maximizable: true,
+    fullscreenable: true,
+    fullscreen: isStrictKiosk,
+    kiosk: isStrictKiosk,
+    frame: !isStrictKiosk,
     autoHideMenuBar: true,
     backgroundColor: '#0F1117',
     webPreferences: {
@@ -56,8 +63,8 @@ async function createWindow() {
     }
   });
 
-  // Epic 10.1: Block dangerous OS/Browser shortcuts in Kiosk production mode
-  if (!isDev) {
+  // Epic 10.1: Block dangerous OS/Browser shortcuts only in strict kiosk lockdown mode
+  if (isStrictKiosk) {
     mainWindow.webContents.on('before-input-event', (event, input) => {
       const isControlOrCmd = input.control || input.meta;
       const key = input.key.toLowerCase();

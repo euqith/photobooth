@@ -242,8 +242,11 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
             </h1>
           </div>
 
-          {/* Right Spacer to Keep Merchant Name Centered */}
-          <div className="w-6" />
+          {/* Visible Payment Countdown Timer */}
+          <div className="flex items-center gap-1 px-2.5 py-1 bg-rose-50 border border-rose-200 rounded-full text-rose-600 font-mono font-bold text-[11px]">
+            <Clock className="w-3 h-3 text-rose-500 animate-spin" style={{ animationDuration: '6s' }} />
+            <span>{timeFormatted}</span>
+          </div>
         </div>
 
         {/* ================= 2. PRICE STRIP & SHOW DETAIL ================= */}
