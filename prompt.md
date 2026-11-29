@@ -81,7 +81,19 @@ I want to completely redesign the Admin UI to make it highly attractive and mode
 - Acknowledge this requirement, but DO NOT write the frontend code for the Admin UI yet. 
 - I will provide the specific CSS and HTML elements/templates I want to use in my next prompt. Just prepare the backend API endpoints (GET history, GET stats, etc.) that this future UI will consume.
 
-Please provide the architecture plan, the Electron configuration snippet for Requirement 1, and the retention logic for Requirement 3.
+## 5. Multi-Tenant SaaS Licensing & Subscription Management
+We are adding a commercial subscription and licensing mechanism between the Cloud Platform and local kiosk machines:
+1. **User Authentication (Login & Register)**:
+   - Users / Event Organizers can register and log in to their cloud dashboard.
+   - Super Admin (Owner / Developer / myself) has master access to manage all tenants.
+2. **Device Pairing & License Key**:
+   - Cloud generates unique License Keys (e.g., `PB-LIC-XXXX-YYYY`) that connect each local photobooth machine to its tenant's cloud account.
+   - The local desktop app activates by entering this License Key to authenticate and link sync sessions.
+3. **Owner / Super Admin Subscription Management**:
+   - Super Admin can view all registered users and assign/modify their subscription status (`ACTIVE`, `TRIAL`, `EXPIRED`, `SUSPENDED`), expiration dates, and machine quotas.
+   - If a user's subscription expires or is suspended by Super Admin, the local kiosk enforces a license lock (with configurable offline grace period during live events).
+
+Please provide the architecture plan, the Electron configuration snippet for Requirement 1, the retention logic for Requirement 3, and the licensing/subscription system for Requirement 5.
 
 # Phase 4: Deployment & Packaging for Windows (Production)
 

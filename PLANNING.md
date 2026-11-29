@@ -828,6 +828,75 @@ Untuk mencegah media penyimpanan server cloud penuh membengkak (*disk exhaustion
 
 ---
 
+### 7.5 Multi-Tenant SaaS Licensing, Device Pairing Key & Super-Admin Subscription Management
+
+Sistem photobooth ini mendukung model bisnis **SaaS (Software-as-a-Service) & Multi-Tenant Licensing**, memungkinkan **Owner/Developer (Anda sendiri)** bertindak sebagai **Super Admin** yang memiliki kendali penuh atas hak akses, masa aktif langganan, dan aktivasi mesin photobooth milik para klien/penyewa (Tenant).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Tenant as Tenant / Vendor Photobooth
+    actor SuperAdmin as Super Admin (Owner / Dev)
+    participant Cloud as Cloud SaaS Portal
+    participant Kiosk as Local Photobooth App (Windows PC)
+
+    Note over Tenant,Cloud: 1. Registrasi Akun Tenant
+    Tenant->>Cloud: Register (Email, Nama Bisnis, Password)
+    Cloud-->>Tenant: Akun Terdaftar (Status: TRIAL / PENDING)
+
+    Note over SuperAdmin,Cloud: 2. Kontrol Berlangganan oleh Super Admin (Owner)
+    SuperAdmin->>Cloud: Akses Master Dashboard Super Admin
+    SuperAdmin->>Cloud: Verifikasi Pembayaran & Set Status (ACTIVE / EXPIRED / SUSPENDED)
+    SuperAdmin->>Cloud: Tentukan Paket (Misal: 1 Bulan, 1 Tahun, Kuota 2 Mesin)
+    Cloud-->>Tenant: Notifikasi Akun Aktif + Generate Device License Key
+
+    Note over Kiosk,Cloud: 3. Pairing Mesin Kiosk Lokal
+    Tenant->>Kiosk: Buka Setup Awal Mesin Photobooth
+    Tenant->>Kiosk: Masukkan License Key (PB-LIC-XXXX-YYYY)
+    Kiosk->>Cloud: POST /api/v1/license/activate (License Key + Machine Fingerprint)
+    Cloud-->>Kiosk: Token Aktivasi Valid (Status: ACTIVE, Expired: 2026-12-31)
+    Kiosk->>Kiosk: Simpan License Token ke config/license.json
+
+    Note over Kiosk,Cloud: 4. Heartbeat Rutin & Perlindungan Event Offline
+    Kiosk->>Cloud: Heartbeat Cek Status Langganan (1x / 24 Jam)
+    alt Langganan Masih Aktif
+        Cloud-->>Kiosk: Status OK (Lanjutkan Operasional Kiosk)
+    else Langganan Dihentikan / Habis oleh Super Admin
+        Cloud-->>Kiosk: Status EXPIRED / SUSPENDED
+        Kiosk->>Kiosk: Kunci Layar Kiosk ("Masa Langganan Berakhir. Hubungi Administrator")
+    else Internet Offline di Lokasi Acara
+        Kiosk->>Kiosk: Grace Period Aktif (Toleransi 72 Jam Offline agar Event Tidak Terganggu)
+    end
+```
+
+#### Komponen Utama SaaS Licensing & Subscription:
+
+1. **Autentikasi Pengguna Multi-Tenant (Login & Register)**:
+   * **Tenant Portal**: Halaman registrasi dan login mandiri bagi pemilik bisnis photobooth / Event Organizer (`/login`, `/register`).
+   * **Role-Based Access Control (RBAC)**:
+     * `SUPER_ADMIN`: Hak akses mutlak milik Owner/Developer untuk mengelola seluruh tenant, mengatur langganan, suspend akun, dan memantau analitik global seluruh mesin.
+     * `TENANT_ADMIN`: Hak akses terbatas pada akun masing-masing (melihat galeri foto sendiri, analitik omzet sendiri, dan menyalin License Key mesin milik mereka).
+
+2. **Device Pairing & License Key (`PB-LIC-XXXX-YYYY`)**:
+   * Setiap tenant yang berlangganan aktif diberikan **License Key unik** yang dapat digenerate dari dashboard cloud.
+   * Pada saat mesin PC Windows lokal pertama kali dijalankan, teknisi memasukkan License Key tersebut pada dialog setup awal.
+   * Mesin lokal merekam *Hardware Fingerprint* (kombinasi CPU Serial, Motherboard UUID, & MAC Address) dan mendaftarkannya ke Cloud (`POST /api/v1/license/activate`). Ini mencegah pembajakan atau 1 license key disalin ke puluhan mesin tanpa izin.
+
+3. **Panel Kontrol Langganan Super Admin (Owner / Developer Portal)**:
+   * **Master Tenant List**: Menampilkan seluruh user yang terdaftar beserta status bisnis mereka.
+   * **Subscription Switcher**:
+     * Status: `TRIAL` (Uji Coba 7 Hari), `ACTIVE` (Berlangganan Aktif), `EXPIRED` (Masa Habis), `SUSPENDED` (Dibekukan oleh Owner).
+     * Rentang Tanggal Langganan: Tanggal Mulai dan Tanggal Jatuh Tempo (*Expiry Date*).
+     * Kuota Mesin Aktif: Menentukan berapa unit mesin kiosk yang boleh terhubung secara bersamaan (misal: 1 mesin, 3 mesin, atau tak terbatas).
+   * **Remote Kill-Switch**: Jika klien belum membayar sewa atau melanggar kesepakatan, Super Admin dapat menekan tombol **"Suspend Tenant"** yang secara otomatis mencabut izin operasional seluruh kiosk milik tenant tersebut secara *real-time*.
+
+4. **Kiosk License Guard & Offline Grace Period (Jaminan Kelancaran Acara)**:
+   * Aplikasi lokal memverifikasi status lisensi ke cloud secara berkala saat internet tersedia.
+   * **Offline Grace Period (Toleransi 72 Jam)**: Jika photobooth sedang berada di gedung pernikahan dengan sinyal buruk atau tanpa internet, mesin **TIDAK AKAN** tiba-tiba terkunci di tengah acara selama masa sewa masih valid saat terakhir terhubung ke server. Mesin memberikan toleransi offline hingga 72 jam sebelum mewajibkan *heartbeat ping* ulang.
+   * Jika masa langganan habis atau disuspend secara definitif, kiosk menampilkan layar elegan: *"Sistem Terkunci: Masa Berlangganan Software Telah Selesai. Silakan Hubungi Administrator untuk Perpanjangan Lisensi"*.
+
+---
+
 ## 8. Phase 4: Production Deployment & Windows Packaging (Self-Contained Installer)
 
 Pada **Phase 4**, aplikasi dikemas menjadi **Single Standalone Installer (`.exe`) via NSIS / `electron-builder`** untuk dideploy ke PC All-In-One (AIO) Windows milik klien dengan kriteria: **Klien non-teknis tidak perlu menginstall Node.js, Python, Git, maupun mengutak-atik Environment Variables (Zero-Config Client Deployment)**.
@@ -905,4 +974,21 @@ Untuk mengeksekusi Phase 3 dan 4 secara terstruktur tanpa mendahului desain UI y
 * **Story 13.2: Cross-Platform Build Pipeline & Windows Auto-Start Provisioning**
   * Buat script `package.json` (`npm run build:win`, `npm run dist:win`) beserta panduan kompilasi silang (cross-compile) dari macOS atau via GitHub Actions CI/CD.
   * Konfigurasikan opsi auto-start saat Windows booting agar mesin photobooth langsung siap melayani tamu secara otomatis begitu PC AIO dinyalakan.
+
+### Epic 14: Multi-Tenant SaaS Authentication, Device Pairing Key & Super-Admin Subscription Management
+* **Story 14.1: Multi-Tenant Authentication & Role-Based Access Control (RBAC)**
+  * Bangun sistem registrasi dan login tenant (`/api/v1/auth/register`, `/api/v1/auth/login`) menggunakan hash kata sandi aman (bcrypt) dan JWT Bearer token authentication.
+  * Terapkan pemisahan peran (*role isolation*): `SUPER_ADMIN` (Owner/Developer dengan akses master seluruh sistem) dan `TENANT_ADMIN` (Penyewa dengan akses terbatas pada data dan kiosk miliknya sendiri).
+* **Story 14.2: Device Pairing Protocol & Machine Hardware Fingerprint Binding**
+  * Buat generator License Key kriptografis berformat unik (`PB-LIC-XXXX-YYYY-ZZZZ`) yang diterbitkan oleh server cloud untuk setiap tenant.
+  * Sediakan antarmuka aktivasi awal di aplikasi desktop kiosk lokal untuk memasukkan License Key yang tersimpan di `config/license.json`.
+  * Ikat License Key dengan *Hardware Fingerprint* (kombinasi CPU Serial, Motherboard UUID, & MAC Address) saat aktivasi pertama (`POST /api/v1/license/activate`) guna mencegah penyalinan lisensi ilegal ke perangkat tak berizin.
+* **Story 14.3: Super-Admin Master Subscription Engine & Remote Kill-Switch**
+  * Bangun modul pengelolaan tenant khusus Super Admin (Owner/Developer) untuk melihat seluruh daftar penyewa, menetapkan masa aktif langganan (`TRIAL`, `ACTIVE`, `EXPIRED`, `SUSPENDED`), tanggal kedaluwarsa, dan batasan jumlah mesin aktif.
+  * Implementasikan fitur *Remote Kill-Switch / Immediate Suspension* untuk mencabut izin akses mesin photobooth secara real-time apabila masa sewa tidak diperpanjang.
+* **Story 14.4: Local Kiosk License Guard & 72-Hour Offline Grace Period Watchdog**
+  * Bangun watchdog guard di Node.js lokal yang memvalidasi masa aktif lisensi saat startup aplikasi dan melakukan verifikasi heartbeat harian ke cloud server.
+  * Terapkan protokol *72-Hour Offline Grace Period* agar jika terjadi kendala koneksi internet di lokasi acara pernikahan/event, mesin photobooth tetap dapat beroperasi normal tanpa mengganggu tamu.
+  * Sediakan layar penguncian aman (*License Lock Screen*) yang otomatis muncul saat lisensi terbukti kedaluwarsa atau disuspend secara permanen oleh Super Admin.
+
 
