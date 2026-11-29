@@ -43,6 +43,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     e.preventDefault();
     setLoading(true);
     setError(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
     try {
       const endpoint = mode === 'login' ? '/api/v1/auth/login' : '/api/v1/auth/register';
       const body =
@@ -54,6 +56,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: controller.signal,
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -62,8 +65,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       localStorage.setItem('photoez_token', data.token);
       onSuccess({ token: data.token, user: data.user, overview: data.overview || null });
     } catch (err: any) {
-      setError(err?.message || 'Terjadi kesalahan saat menghubungi server');
+      if (err?.name === 'AbortError') {
+        setError('Server tidak merespons (timeout 10 detik). Pastikan server backend terbaru sedang berjalan.');
+      } else {
+        setError(err?.message || 'Terjadi kesalahan saat menghubungi server');
+      }
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
   };
