@@ -197,9 +197,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [templateFile, setTemplateFile] = useState<File | null>(null);
   const [templateFilePreview, setTemplateFilePreview] = useState<string | null>(null);
   const [templateTitle, setTemplateTitle] = useState('');
-  const [templatePoseCount, setTemplatePoseCount] = useState(3);
+  const [templatePoseCount, setTemplatePoseCount] = useState<number>(0); // 0 = Auto-detect
+  const [templateStripCount, setTemplateStripCount] = useState<0 | 1 | 2>(0); // 0 = Auto-detect, 1 = 1 Strip 4x6, 2 = 2 Strip 2x6
   const [templateUploadMessage, setTemplateUploadMessage] = useState<string | null>(null);
   const [templateFilter, setTemplateFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [editTemplatePoseCount, setEditTemplatePoseCount] = useState<number>(3);
+  const [editTemplateStripCount, setEditTemplateStripCount] = useState<1 | 2>(2);
+  const [isSavingTemplateConfig, setIsSavingTemplateConfig] = useState(false);
 
   // Transactions State
   const [transactions, setTransactions] = useState<QrisTransaction[]>([]);
@@ -589,12 +594,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             body: JSON.stringify({
               title: templateTitle || templateFile.name.replace(/\.[^/.]+$/, ''),
               imageBase64,
-              poseCount: templatePoseCount,
+              poseCount: templatePoseCount > 0 ? templatePoseCount : undefined,
+              stripCount: templateStripCount === 1 || templateStripCount === 2 ? templateStripCount : undefined,
             }),
           });
           const data = await res.json();
           if (data.success) {
-            setTemplateUploadMessage(`Template "${data.template.title}" berhasil diunggah & diproses!`);
+            const stripLabel = data.template?.stripCount === 1 ? '1 Strip 4x6' : '2 Strip 2x6';
+            setTemplateUploadMessage(
+              `Template "${data.template.title}" berhasil diunggah (${stripLabel} • ${data.template?.poseCount || 3} Pose)!`
+            );
             setTemplateFile(null);
             setTemplateFilePreview(null);
             setTemplateTitle('');
@@ -640,6 +649,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
     } catch (err) {
       console.error('Gagal hapus template:', err);
+    }
+  };
+
+  const handleSaveTemplateConfig = async (id: string) => {
+    setIsSavingTemplateConfig(true);
+    try {
+      const res = await fetch(getApiUrl(`/api/admin/templates/${id}/config`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          poseCount: editTemplatePoseCount,
+          stripCount: editTemplateStripCount,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setEditingTemplateId(null);
+        fetchTemplates();
+      } else {
+        alert(data.error || 'Gagal menyimpan pengaturan strip/pose template');
+      }
+    } catch (err: any) {
+      alert('Gagal menyimpan pengaturan template: ' + err.message);
+    } finally {
+      setIsSavingTemplateConfig(false);
     }
   };
 
@@ -2248,7 +2282,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )}
 
                   <form onSubmit={handleUploadTemplate} className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div>
                         <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
                           Nama / Judul Template
@@ -2264,16 +2298,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                       <div>
                         <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
-                          Jumlah Pose Pengambilan
+                          Pengaturan Strip (Layout 4x6)
+                        </label>
+                        <select
+                          value={templateStripCount}
+                          onChange={(e) => setTemplateStripCount((parseInt(e.target.value) || 0) as 0 | 1 | 2)}
+                          className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-pink-500 cursor-pointer"
+                        >
+                          <option value={0}>Auto-Deteksi dari Gambar</option>
+                          <option value={2}>2 Strip (2x6 × 2 di kertas 4x6)</option>
+                          <option value={1}>1 Strip (Full Frame 4x6)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2">
+                          Jumlah Jepretan (Pose)
                         </label>
                         <select
                           value={templatePoseCount}
-                          onChange={(e) => setTemplatePoseCount(parseInt(e.target.value) || 3)}
+                          onChange={(e) => setTemplatePoseCount(parseInt(e.target.value) || 0)}
                           className="w-full px-4 py-3 bg-[#161F30] border border-gray-700/80 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-pink-500 cursor-pointer"
                         >
+                          <option value={0}>Auto-Deteksi dari Slot Lubang</option>
                           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
                             <option key={num} value={num}>
-                              {num} Pose {num === 3 ? '(Standar 3 Kotak per strip)' : `(${num} Kotak per strip)`}
+                              {num} Pose ({num}x Jepretan)
                             </option>
                           ))}
                         </select>
@@ -2440,8 +2490,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </div>
 
                                   <div className="mt-1.5 flex flex-wrap gap-1">
+                                    <span className="text-[10px] bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded-md font-mono font-bold">
+                                      {tpl.stripCount === 1 ? '1 Strip (4x6)' : '2 Strip (2x6)'}
+                                    </span>
                                     <span className="text-[10px] bg-pink-500/10 text-pink-400 border border-pink-500/20 px-2 py-0.5 rounded-md font-mono font-bold">
-                                      {tpl.poseCount} Pose ({tpl.allSlots?.length || 0} Slots)
+                                      {tpl.poseCount} Pose ({tpl.allSlots?.length || 0} Kotak)
                                     </span>
                                   </div>
 
@@ -2471,12 +2524,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 </div>
                               </div>
 
-                              {/* Action Footer: Toggle Active / Inactive & Delete */}
-                              <div className="flex items-center justify-between pt-3 border-t border-gray-800/80">
+                              {/* Inline Strip & Pose Editor */}
+                              {editingTemplateId === tpl.id && (
+                                <div className="p-3 bg-[#161F30] border border-indigo-500/30 rounded-2xl space-y-2.5 animate-fade-in">
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="text-[10px] text-gray-400 font-bold uppercase block mb-1">
+                                        Layout Strip
+                                      </label>
+                                      <select
+                                        value={editTemplateStripCount}
+                                        onChange={(e) => setEditTemplateStripCount(parseInt(e.target.value) === 1 ? 1 : 2)}
+                                        className="w-full px-2.5 py-1.5 bg-[#0F172A] border border-gray-700 rounded-lg text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                                      >
+                                        <option value={2}>2 Strip (2x6)</option>
+                                        <option value={1}>1 Strip (4x6)</option>
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] text-gray-400 font-bold uppercase block mb-1">
+                                        Jepretan (Pose)
+                                      </label>
+                                      <select
+                                        value={editTemplatePoseCount}
+                                        onChange={(e) => setEditTemplatePoseCount(parseInt(e.target.value) || 3)}
+                                        className="w-full px-2.5 py-1.5 bg-[#0F172A] border border-gray-700 rounded-lg text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                                      >
+                                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                                          <option key={num} value={num}>
+                                            {num} Pose
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  </div>
+                                  <div className="flex justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingTemplateId(null)}
+                                      className="px-2.5 py-1 text-[11px] font-semibold text-gray-400 hover:text-white rounded-lg cursor-pointer"
+                                    >
+                                      Batal
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSavingTemplateConfig}
+                                      onClick={() => handleSaveTemplateConfig(tpl.id)}
+                                      className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-[11px] font-bold rounded-lg cursor-pointer"
+                                    >
+                                      {isSavingTemplateConfig ? 'Menyimpan...' : 'Simpan'}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Action Footer: Toggle Active / Edit Strip / Delete */}
+                              <div className="flex items-center justify-between gap-2 pt-3 border-t border-gray-800/80">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleTemplate(tpl.id, isActive)}
-                                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                                     isActive
                                       ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30'
                                       : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20'
@@ -2495,15 +2602,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   )}
                                 </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteTemplate(tpl.id, tpl.title)}
-                                  className="p-2 text-gray-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer border border-transparent hover:border-rose-500/20 flex items-center gap-1 text-xs font-semibold"
-                                  title="Hapus Template"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                  <span className="hidden sm:inline">Hapus</span>
-                                </button>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (editingTemplateId === tpl.id) {
+                                        setEditingTemplateId(null);
+                                      } else {
+                                        setEditingTemplateId(tpl.id);
+                                        setEditTemplatePoseCount(tpl.poseCount || 3);
+                                        setEditTemplateStripCount(tpl.stripCount === 1 ? 1 : 2);
+                                      }
+                                    }}
+                                    className="px-2.5 py-2 text-indigo-300 hover:text-white hover:bg-indigo-500/20 rounded-xl transition-all cursor-pointer border border-indigo-500/20 text-xs font-semibold"
+                                    title="Atur Strip & Pose"
+                                  >
+                                    Atur Strip
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteTemplate(tpl.id, tpl.title)}
+                                    className="p-2 text-gray-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer border border-transparent hover:border-rose-500/20 flex items-center gap-1 text-xs font-semibold"
+                                    title="Hapus Template"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           );

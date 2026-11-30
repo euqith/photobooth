@@ -152,7 +152,7 @@ app.get('/api/admin/templates', (_req, res) => {
 
 app.post('/api/admin/templates/upload', async (req, res) => {
   try {
-    const { title, poseCount, imageBase64 } = req.body;
+    const { title, poseCount, stripCount, imageBase64 } = req.body;
     if (!imageBase64) {
       return res.status(400).json({ success: false, error: 'Gambar PNG wajib disertakan' });
     }
@@ -160,16 +160,36 @@ app.post('/api/admin/templates/upload', async (req, res) => {
     const tempPath = path.join(os.tmpdir(), `${templateId}.png`);
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
     fs.writeFileSync(tempPath, Buffer.from(cleanBase64, 'base64'));
+    const parsedPose = Number(poseCount) > 0 ? Number(poseCount) : undefined;
+    const parsedStrip = Number(stripCount) === 1 ? 1 : Number(stripCount) === 2 ? 2 : undefined;
     const meta = await TemplateInspectorService.processAndSaveTemplate(
       templateId,
       title || 'Custom Template',
       tempPath,
-      Number(poseCount) || 3
+      parsedPose,
+      parsedStrip
     );
     try { fs.unlinkSync(tempPath); } catch {}
     res.json({ success: true, template: meta, templates: TemplateInspectorService.getAllTemplates() });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Gagal mengunggah template' });
+  }
+});
+
+app.post('/api/admin/templates/:id/config', async (req, res) => {
+  try {
+    const { title, poseCount, stripCount } = req.body || {};
+    const parsedPose = Number(poseCount) > 0 ? Number(poseCount) : undefined;
+    const parsedStrip = Number(stripCount) === 1 ? 1 : Number(stripCount) === 2 ? 2 : undefined;
+    const updated = await TemplateInspectorService.updateTemplateConfig(req.params.id, {
+      title,
+      poseCount: parsedPose,
+      stripCount: parsedStrip,
+    });
+    if (!updated) return res.status(404).json({ success: false, message: 'Template tidak ditemukan' });
+    res.json({ success: true, template: updated, templates: TemplateInspectorService.getAllTemplates() });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Gagal memperbarui template' });
   }
 });
 

@@ -322,7 +322,7 @@ app.get('/api/templates/:id/preview', (req, res) => {
 // Upload New Template PNG (using raw base64 or file buffer)
 app.post('/api/admin/templates/upload', express.json({ limit: '35mb' }), async (req, res) => {
   try {
-    const { title, imageBase64, poseCount } = req.body;
+    const { title, imageBase64, poseCount, stripCount } = req.body;
     if (!imageBase64) {
       return res.status(400).json({ error: 'Image data is required' });
     }
@@ -332,11 +332,15 @@ app.post('/api/admin/templates/upload', express.json({ limit: '35mb' }), async (
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
     fs.writeFileSync(tempPath, Buffer.from(cleanBase64, 'base64'));
 
+    const parsedPose = typeof poseCount === 'number' && poseCount > 0 ? poseCount : undefined;
+    const parsedStrip = stripCount === 1 || stripCount === 2 ? stripCount : undefined;
+
     const meta = await TemplateInspectorService.processAndSaveTemplate(
       templateId,
       title,
       tempPath,
-      typeof poseCount === 'number' ? poseCount : undefined
+      parsedPose,
+      parsedStrip
     );
     try { fs.unlinkSync(tempPath); } catch {}
 
@@ -347,6 +351,29 @@ app.post('/api/admin/templates/upload', express.json({ limit: '35mb' }), async (
   } catch (err: any) {
     console.error('Template upload error:', err);
     res.status(500).json({ error: err?.message || 'Failed to process template' });
+  }
+});
+
+app.post('/api/admin/templates/:id/config', express.json(), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { title, poseCount, stripCount } = req.body || {};
+    const parsedPose = typeof poseCount === 'number' && poseCount > 0 ? poseCount : undefined;
+    const parsedStrip = stripCount === 1 || stripCount === 2 ? stripCount : undefined;
+
+    const updated = await TemplateInspectorService.updateTemplateConfig(id, {
+      title,
+      poseCount: parsedPose,
+      stripCount: parsedStrip,
+    });
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Template tidak ditemukan' });
+    }
+
+    io.emit('templates:updated', TemplateInspectorService.getAllTemplates().filter(t => t.isActive !== false));
+    res.json({ success: true, template: updated, templates: TemplateInspectorService.getAllTemplates() });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Gagal memperbarui konfigurasi template' });
   }
 });
 

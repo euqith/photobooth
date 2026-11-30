@@ -59,6 +59,7 @@ export interface TemplateMetadata {
   canvasWidth: number;
   canvasHeight: number;
   poseCount: number;
+  stripCount?: 1 | 2; // 1 = 1 Strip 4x6 (Full Frame), 2 = 2 Strip 2x6 (2-Up), default 2
   leftSlots: SlotBox[];
   rightSlots: SlotBox[];
   allSlots: SlotBox[];

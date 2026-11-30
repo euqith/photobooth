@@ -35,6 +35,8 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
     return () => clearInterval(timer);
   }, [onCancel]);
 
+  const availablePoseCounts = Array.from(new Set(templates.map((t) => t.poseCount))).sort((a, b) => a - b);
+
   const filteredTemplates = templates.filter((t) => {
     if (filterPose === 'all') return true;
     return t.poseCount === filterPose;
@@ -59,7 +61,7 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
         {/* Filter Tabs & Auto Timeout Badge */}
         <div className="flex items-center gap-3">
           <div className="flex bg-gray-900 p-1.5 rounded-2xl border border-gray-800">
-            {(['all', 2, 3, 4] as const).map((count) => (
+            {(['all', ...availablePoseCounts] as const).map((count) => (
               <button
                 key={count}
                 onClick={() => setFilterPose(count)}
@@ -69,7 +71,7 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
                     : 'text-gray-400 hover:text-white'
                 }`}
               >
-                {count === 'all' ? 'Semua (20)' : `${count} Pose`}
+                {count === 'all' ? `Semua (${templates.length})` : `${count} Pose`}
               </button>
             ))}
           </div>
@@ -99,16 +101,16 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
                 {/* Thumbnail Image */}
                 <div className="aspect-[2/3] w-full bg-gray-900 flex items-center justify-center overflow-hidden">
                   <img
-                    src={`/templates/${t.id}.png`}
+                    src={t.processedImagePath || `/templates/${t.id}.png`}
                     alt={t.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     loading="lazy"
                   />
                 </div>
 
-                {/* Pose Badge */}
+                {/* Pose & Strip Badge */}
                 <div className="absolute top-2 right-2 px-2.5 py-1 bg-black/80 backdrop-blur-md rounded-lg text-xs font-bold text-pink-400 border border-pink-500/30">
-                  {t.poseCount} Poses
+                  {t.stripCount === 1 ? '1 Strip' : '2 Strip'} • {t.poseCount} Pose
                 </div>
 
                 {/* Selected Checkmark Indicator */}
@@ -120,7 +122,9 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
 
                 {/* Bottom Label */}
                 <div className="p-2.5 bg-gray-900/95 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-gray-200 truncate">Template #{t.id}</span>
+                  <span className="text-xs font-semibold text-gray-200 truncate">
+                    {t.title || `Template #${t.id}`}
+                  </span>
                 </div>
               </div>
             );
@@ -133,13 +137,15 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
             <span className="text-xs font-bold uppercase tracking-wider text-pink-400 mb-2">
               Preview Terpilih
             </span>
-            <h2 className="text-xl font-bold text-white mb-4">Template #{selectedTemplate?.id}</h2>
+            <h2 className="text-xl font-bold text-white mb-4">
+              {selectedTemplate?.title || `Template #${selectedTemplate?.id}`}
+            </h2>
 
             {/* Large Preview */}
             <div className="w-56 aspect-[2/3] rounded-2xl overflow-hidden border-2 border-pink-500/40 shadow-2xl bg-black">
               {selectedTemplate && (
                 <img
-                  src={`/templates/${selectedTemplate.id}.png`}
+                  src={selectedTemplate.processedImagePath || `/templates/${selectedTemplate.id}.png`}
                   alt="Preview"
                   className="w-full h-full object-contain"
                 />
@@ -153,7 +159,7 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
                 <span>{selectedTemplate?.poseCount} Kali Foto</span>
               </div>
               <div className="px-4 py-2 bg-gray-800 rounded-xl text-sm font-semibold text-gray-300">
-                2 Lembar Strip 2x6"
+                {selectedTemplate?.stripCount === 1 ? '1 Lembar Strip 4x6"' : '2 Lembar Strip 2x6"'}
               </div>
             </div>
           </div>

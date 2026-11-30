@@ -104,7 +104,9 @@ export class SessionManager {
     if (!template) return;
     this.currentSession.activeSlot =
       template.leftSlots.find((s) => s.poseIndex === this.currentSession?.currentPose) ||
-      template.leftSlots[0];
+      template.allSlots.find((s) => s.poseIndex === this.currentSession?.currentPose) ||
+      template.leftSlots[0] ||
+      template.allSlots[0];
   }
 
   public selectTemplate(templateId: string): void {

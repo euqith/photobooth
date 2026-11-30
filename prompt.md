@@ -112,3 +112,8 @@ Please define the build process and configuration (e.g., using `electron-builder
 ![contoh tampilan pembayaran QRIS](image.png)
 Elemen template untuk landing page folder : elementtemplate/invezaxxxx
 Element Admin page di folder : elementtemplate/downloadable
+
+
+![2 strip - 3 pose](image-1.png)
+![2 strip - 4 pose](image-2.png)
+![1 strip - 3/4 pose (masih perlu dikonfirmasi user)](image-3.png)

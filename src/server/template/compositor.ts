@@ -2,13 +2,11 @@ import sharp, { OverlayOptions } from 'sharp';
 import fs from 'fs';
 import path from 'path';
 import { TemplateMetadata, ColorFilter } from '../../shared/types';
-import templatesManifestRaw from '../../shared/templates.manifest.json';
-
-const templatesManifest = templatesManifestRaw as Record<string, TemplateMetadata>;
+import { TemplateInspectorService } from './templateInspector';
 
 export interface CompositeResult {
-  printPath: string;            // 1333 x 1999 full 4R 2-up strip
-  singleStripPath: string;      // 666 x 1999 legacy single strip (default left)
+  printPath: string;            // 1333 x 1999 full 4R 2-up strip (or 1-strip 4x6)
+  singleStripPath: string;      // 666 x 1999 legacy single strip (or full 4x6 for 1-strip)
   singleStripLeftPath?: string;  // 666 x 1999 left strip
   singleStripRightPath?: string; // 666 x 1999 right strip
   thumbnailPath: string;        // preview thumbnail
@@ -18,11 +16,11 @@ export class TemplateCompositor {
   private static templatesDir = path.resolve(__dirname, '../../../public/templates');
 
   public static getTemplate(templateId: string): TemplateMetadata | null {
-    return templatesManifest[templateId] || null;
+    return TemplateInspectorService.getManifest()[templateId] || null;
   }
 
   public static getAllTemplates(): TemplateMetadata[] {
-    return Object.values(templatesManifest);
+    return TemplateInspectorService.getAllTemplates();
   }
 
   public static async compositePhotos(
@@ -31,7 +29,7 @@ export class TemplateCompositor {
     outputPath: string,
     filter: ColorFilter = 'original'
   ): Promise<CompositeResult> {
-    const template = templatesManifest[templateId];
+    const template = TemplateInspectorService.getManifest()[templateId];
     if (!template) {
       throw new Error(`Template with id '${templateId}' not found in manifest.`);
     }
@@ -111,33 +109,42 @@ export class TemplateCompositor {
       .jpeg({ quality: 96, chromaSubsampling: '4:4:4' })
       .toFile(outputPath);
 
-    // Step 5: Generate single-strip cuts (Left & Right 666 x 1999) for digital sharing
+    // Step 5: Generate single-strip cuts (or full 4x6 copy for 1-strip templates) for digital sharing
+    const stripCount = template.stripCount === 1 ? 1 : 2;
     const singleStripPath = outputPath.replace(/\.jpe?g$/i, '_strip.jpg');
-    const singleStripLeftPath = outputPath.replace(/\.jpe?g$/i, '_strip_left.jpg');
-    const singleStripRightPath = outputPath.replace(/\.jpe?g$/i, '_strip_right.jpg');
-    const halfWidth = Math.floor(canvasWidth / 2);
+    let singleStripLeftPath: string | undefined;
+    let singleStripRightPath: string | undefined;
 
-    // Left Strip (x: 0 -> halfWidth)
-    await sharp(outputPath)
-      .extract({ left: 0, top: 0, width: halfWidth, height: canvasHeight })
-      .jpeg({ quality: 92 })
-      .toFile(singleStripLeftPath);
+    if (stripCount === 1) {
+      // 1 Strip 4x6 full-frame: do not split in half
+      fs.copyFileSync(outputPath, singleStripPath);
+    } else {
+      singleStripLeftPath = outputPath.replace(/\.jpe?g$/i, '_strip_left.jpg');
+      singleStripRightPath = outputPath.replace(/\.jpe?g$/i, '_strip_right.jpg');
+      const halfWidth = Math.floor(canvasWidth / 2);
 
-    // Right Strip (x: halfWidth -> canvasWidth)
-    await sharp(outputPath)
-      .extract({ left: halfWidth, top: 0, width: canvasWidth - halfWidth, height: canvasHeight })
-      .jpeg({ quality: 92 })
-      .toFile(singleStripRightPath);
-
-    // Copy / maintain legacy _strip.jpg (default left) for backward compatibility
-    try {
-      fs.copyFileSync(singleStripLeftPath, singleStripPath);
-    } catch {
-      // fallback if direct copy fails
+      // Left Strip (x: 0 -> halfWidth)
       await sharp(outputPath)
         .extract({ left: 0, top: 0, width: halfWidth, height: canvasHeight })
         .jpeg({ quality: 92 })
-        .toFile(singleStripPath);
+        .toFile(singleStripLeftPath);
+
+      // Right Strip (x: halfWidth -> canvasWidth)
+      await sharp(outputPath)
+        .extract({ left: halfWidth, top: 0, width: canvasWidth - halfWidth, height: canvasHeight })
+        .jpeg({ quality: 92 })
+        .toFile(singleStripRightPath);
+
+      // Copy / maintain legacy _strip.jpg (default left) for backward compatibility
+      try {
+        fs.copyFileSync(singleStripLeftPath, singleStripPath);
+      } catch {
+        // fallback if direct copy fails
+        await sharp(outputPath)
+          .extract({ left: 0, top: 0, width: halfWidth, height: canvasHeight })
+          .jpeg({ quality: 92 })
+          .toFile(singleStripPath);
+      }
     }
 
     // Step 6: Generate quick thumbnail for UI display
