@@ -116,10 +116,18 @@ app.post('/api/admin/settings', async (req, res) => {
   }
 });
 
-// Templates API (Exposes all default + uploaded strip templates on Cloud Dashboard)
+function getCloudRequestUserId(req: express.Request): string | undefined {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const decoded = token ? saasManager.verifyToken(token) : null;
+  return decoded?.sub;
+}
+
+// Templates API (Exposes default + tenant's own uploaded strip templates on Cloud Dashboard)
 app.get('/api/templates', (req, res) => {
+  const userId = getCloudRequestUserId(req);
   const includeAll = req.query.all === 'true' || req.query.includeInactive === 'true';
-  const all = TemplateInspectorService.getAllTemplates();
+  const all = TemplateInspectorService.getTemplatesForUser(userId);
   if (includeAll) return res.json(all);
   res.json(all.filter((t) => t.isActive !== false));
 });
@@ -146,12 +154,14 @@ app.get('/api/templates/:id/preview', (req, res) => {
   res.status(404).send('Template preview not found');
 });
 
-app.get('/api/admin/templates', (_req, res) => {
-  res.json(TemplateInspectorService.getAllTemplates());
+app.get('/api/admin/templates', (req, res) => {
+  const userId = getCloudRequestUserId(req);
+  res.json(TemplateInspectorService.getTemplatesForUser(userId));
 });
 
 app.post('/api/admin/templates/upload', async (req, res) => {
   try {
+    const userId = getCloudRequestUserId(req);
     const { title, poseCount, stripCount, imageBase64 } = req.body;
     if (!imageBase64) {
       return res.status(400).json({ success: false, error: 'Gambar PNG wajib disertakan' });
@@ -167,10 +177,11 @@ app.post('/api/admin/templates/upload', async (req, res) => {
       title || 'Custom Template',
       tempPath,
       parsedPose,
-      parsedStrip
+      parsedStrip,
+      userId
     );
     try { fs.unlinkSync(tempPath); } catch {}
-    res.json({ success: true, template: meta, templates: TemplateInspectorService.getAllTemplates() });
+    res.json({ success: true, template: meta, templates: TemplateInspectorService.getTemplatesForUser(userId) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Gagal mengunggah template' });
   }
@@ -178,6 +189,10 @@ app.post('/api/admin/templates/upload', async (req, res) => {
 
 app.post('/api/admin/templates/:id/config', async (req, res) => {
   try {
+    const userId = getCloudRequestUserId(req);
+    if (!TemplateInspectorService.canManageTemplate(req.params.id, userId)) {
+      return res.status(403).json({ success: false, message: 'Tidak diizinkan mengubah template milik tenant lain' });
+    }
     const { title, poseCount, stripCount } = req.body || {};
     const parsedPose = Number(poseCount) > 0 ? Number(poseCount) : undefined;
     const parsedStrip = Number(stripCount) === 1 ? 1 : Number(stripCount) === 2 ? 2 : undefined;
@@ -187,27 +202,36 @@ app.post('/api/admin/templates/:id/config', async (req, res) => {
       stripCount: parsedStrip,
     });
     if (!updated) return res.status(404).json({ success: false, message: 'Template tidak ditemukan' });
-    res.json({ success: true, template: updated, templates: TemplateInspectorService.getAllTemplates() });
+    res.json({ success: true, template: updated, templates: TemplateInspectorService.getTemplatesForUser(userId) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Gagal memperbarui template' });
   }
 });
 
 app.post('/api/admin/templates/:id/toggle', (req, res) => {
+  const userId = getCloudRequestUserId(req);
+  if (!TemplateInspectorService.canManageTemplate(req.params.id, userId)) {
+    return res.status(403).json({ success: false, message: 'Tidak diizinkan mengubah template milik tenant lain' });
+  }
   const { isActive } = req.body;
   const ok = TemplateInspectorService.toggleTemplateActive(req.params.id, !!isActive);
   if (!ok) return res.status(404).json({ success: false, message: 'Template tidak ditemukan' });
-  res.json({ success: true, templates: TemplateInspectorService.getAllTemplates() });
+  res.json({ success: true, templates: TemplateInspectorService.getTemplatesForUser(userId) });
 });
 
 app.delete('/api/admin/templates/:id', (req, res) => {
+  const userId = getCloudRequestUserId(req);
+  if (!TemplateInspectorService.canManageTemplate(req.params.id, userId)) {
+    return res.status(403).json({ success: false, message: 'Tidak diizinkan menghapus template milik tenant lain' });
+  }
   const ok = TemplateInspectorService.deleteTemplate(req.params.id);
   if (!ok) return res.status(404).json({ success: false, message: 'Template tidak ditemukan' });
-  res.json({ success: true, templates: TemplateInspectorService.getAllTemplates() });
+  res.json({ success: true, templates: TemplateInspectorService.getTemplatesForUser(userId) });
 });
 
-app.post('/api/admin/templates/rescan', async (_req, res) => {
-  const templates = TemplateInspectorService.getAllTemplates();
+app.post('/api/admin/templates/rescan', async (req, res) => {
+  const userId = getCloudRequestUserId(req);
+  const templates = TemplateInspectorService.getTemplatesForUser(userId);
   res.json({ success: true, templates });
 });
 

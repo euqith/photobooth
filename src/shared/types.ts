@@ -65,6 +65,7 @@ export interface TemplateMetadata {
   allSlots: SlotBox[];
   processedImagePath: string;
   isActive?: boolean;
+  ownerUserId?: string;
 }
 
 export interface PhotoSession {

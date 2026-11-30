@@ -18,6 +18,19 @@ export class TemplateInspectorService {
     return Object.values(this.manifest);
   }
 
+  public static getTemplatesForUser(userId?: string): TemplateMetadata[] {
+    return Object.values(this.manifest).filter(
+      (t) => !t.ownerUserId || (Boolean(userId) && t.ownerUserId === userId)
+    );
+  }
+
+  public static canManageTemplate(templateId: string, userId?: string): boolean {
+    const tpl = this.manifest[templateId];
+    if (!tpl) return false;
+    if (!tpl.ownerUserId) return true;
+    return Boolean(userId && tpl.ownerUserId === userId);
+  }
+
   /**
    * Process an uploaded 1333x1999 PNG image:
    * 1. Detect green Chroma-Key pixels (#00FF00) and convert to alpha = 0 (or keep transparent if already alpha)
@@ -30,7 +43,8 @@ export class TemplateInspectorService {
     title: string,
     tempFilePath: string,
     preferredPoseCount?: number,
-    preferredStripCount?: 1 | 2
+    preferredStripCount?: 1 | 2,
+    ownerUserId?: string
   ): Promise<TemplateMetadata> {
     fs.mkdirSync(PUBLIC_TEMPLATES_DIR, { recursive: true });
     const targetPngPath = path.join(PUBLIC_TEMPLATES_DIR, `${templateId}.png`);
@@ -94,6 +108,7 @@ export class TemplateInspectorService {
       allSlots: detectedSlots.allSlots,
       processedImagePath: `/templates/${templateId}.png`,
       isActive: true,
+      ...(ownerUserId ? { ownerUserId } : {}),
     };
 
     this.manifest[templateId] = templateMeta;

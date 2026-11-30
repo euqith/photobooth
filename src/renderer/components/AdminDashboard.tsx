@@ -590,7 +590,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           const imageBase64 = reader.result as string;
           const res = await fetch(getApiUrl('/api/admin/templates/upload'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
             body: JSON.stringify({
               title: templateTitle || templateFile.name.replace(/\.[^/.]+$/, ''),
               imageBase64,
@@ -628,7 +628,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await fetch(getApiUrl(`/api/admin/templates/${id}/toggle`), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ isActive: !currentActive }),
       });
       fetchTemplates();
@@ -640,7 +640,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleDeleteTemplate = async (id: string, title?: string) => {
     if (!confirm(`Yakin ingin menghapus template "${title || id}"? Template akan dihapus permanen.`)) return;
     try {
-      const res = await fetch(getApiUrl(`/api/admin/templates/${id}`), { method: 'DELETE' });
+      const res = await fetch(getApiUrl(`/api/admin/templates/${id}`), {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (data.success) {
         fetchTemplates();
@@ -657,7 +660,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       const res = await fetch(getApiUrl(`/api/admin/templates/${id}/config`), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           poseCount: editTemplatePoseCount,
           stripCount: editTemplateStripCount,
