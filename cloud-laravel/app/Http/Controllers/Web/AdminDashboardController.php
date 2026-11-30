@@ -11,6 +11,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -120,6 +121,27 @@ class AdminDashboardController extends Controller
         ]);
     }
 
+    private function resolveExpiryFromPreset(string $preset, ?string $customDate = null, ?Carbon $base = null): array
+    {
+        $start = $base && $base->isFuture() ? $base->copy() : now();
+
+        return match ($preset) {
+            'EVENT_1D' => ['expires_at' => $start->addDay(), 'plan_name' => 'Event 1 Hari'],
+            'EVENT_3D' => ['expires_at' => $start->addDays(3), 'plan_name' => 'Event 3 Hari'],
+            'WEEKLY_7D' => ['expires_at' => $start->addDays(7), 'plan_name' => 'Mingguan (7 Hari)'],
+            'MONTHLY_1M' => ['expires_at' => $start->addMonth(), 'plan_name' => 'Pro Monthly (1 Bulan)'],
+            'QUARTERLY_3M' => ['expires_at' => $start->addMonths(3), 'plan_name' => 'Pro Quarterly (3 Bulan)'],
+            'SEMIANNUAL_6M' => ['expires_at' => $start->addMonths(6), 'plan_name' => 'Pro Semi-Annual (6 Bulan)'],
+            'YEARLY_1Y' => ['expires_at' => $start->addYear(), 'plan_name' => 'Pro Yearly (1 Tahun)'],
+            'LIFETIME' => ['expires_at' => null, 'plan_name' => 'Lifetime'],
+            'CUSTOM' => [
+                'expires_at' => $customDate ? Carbon::parse($customDate)->endOfDay() : $start->addMonth(),
+                'plan_name' => 'Custom',
+            ],
+            default => ['expires_at' => $start->addMonth(), 'plan_name' => 'Pro Monthly (1 Bulan)'],
+        };
+    }
+
     public function createTenant(Request $request): RedirectResponse
     {
         abort_unless($request->user()->isSuperAdmin(), 403);
@@ -129,22 +151,27 @@ class AdminDashboardController extends Controller
             'name' => ['required', 'string', 'max:191'],
             'email' => ['required', 'email', 'max:191', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
-            'plan_name' => ['nullable', 'string', 'max:100'],
             'max_devices' => ['nullable', 'integer', 'min:1', 'max:50'],
             'subscription_status' => ['nullable', 'in:TRIAL,ACTIVE'],
-            'days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'preset' => ['nullable', 'in:EVENT_1D,EVENT_3D,WEEKLY_7D,MONTHLY_1M,QUARTERLY_3M,SEMIANNUAL_6M,YEARLY_1Y,LIFETIME,CUSTOM'],
+            'custom_expires_at' => ['nullable', 'date'],
         ]);
 
-        DB::transaction(function () use ($validated) {
+        $resolved = $this->resolveExpiryFromPreset(
+            $validated['preset'] ?? 'MONTHLY_1M',
+            $validated['custom_expires_at'] ?? null
+        );
+
+        DB::transaction(function () use ($validated, $resolved) {
             $slug = (Str::slug($validated['business_name']) ?: 'tenant').'-'.Str::lower(Str::random(4));
             $tenant = Tenant::create([
                 'uuid' => (string) Str::uuid(),
                 'business_name' => $validated['business_name'],
                 'slug' => $slug,
                 'subscription_status' => $validated['subscription_status'] ?? 'ACTIVE',
-                'plan_name' => $validated['plan_name'] ?: 'Pro Monthly',
+                'plan_name' => $resolved['plan_name'],
                 'max_devices' => $validated['max_devices'] ?? 1,
-                'subscription_expires_at' => now()->addDays($validated['days'] ?? 30),
+                'subscription_expires_at' => $resolved['expires_at'],
                 'booth_settings' => [
                     'payment' => [
                         'mode' => 'free',
@@ -184,25 +211,49 @@ class AdminDashboardController extends Controller
 
         $validated = $request->validate([
             'subscription_status' => ['required', 'in:TRIAL,ACTIVE,PAUSED,SUSPENDED,EXPIRED'],
-            'extend_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'max_devices' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'expiry_action' => ['nullable', 'in:KEEP,EVENT_1D,EVENT_3D,WEEKLY_7D,MONTHLY_1M,QUARTERLY_3M,SEMIANNUAL_6M,YEARLY_1Y,LIFETIME,CUSTOM'],
+            'custom_expires_at' => ['nullable', 'date'],
         ]);
 
-        $updates = ['subscription_status' => $validated['subscription_status']];
+        $newStatus = $validated['subscription_status'];
+        $updates = ['subscription_status' => $newStatus];
+
         if (! empty($validated['max_devices'])) {
             $updates['max_devices'] = (int) $validated['max_devices'];
         }
-        if (! empty($validated['extend_days'])) {
-            $base = $tenant->subscription_expires_at && $tenant->subscription_expires_at->isFuture()
-                ? $tenant->subscription_expires_at
-                : now();
-            $updates['subscription_expires_at'] = $base->addDays((int) $validated['extend_days']);
+
+        // Freeze / Resume remaining time when switching PAUSED <-> ACTIVE
+        if ($newStatus === 'PAUSED' && $tenant->subscription_status !== 'PAUSED') {
+            $updates['paused_at'] = now();
+            $updates['remaining_ms_when_paused'] = $tenant->subscription_expires_at
+                ? max(0, now()->diffInMilliseconds($tenant->subscription_expires_at, false))
+                : null;
+        } elseif ($newStatus === 'ACTIVE' && $tenant->subscription_status === 'PAUSED') {
+            if (! is_null($tenant->remaining_ms_when_paused)) {
+                $updates['subscription_expires_at'] = now()->addMilliseconds((int) $tenant->remaining_ms_when_paused);
+            }
+            $updates['paused_at'] = null;
+            $updates['remaining_ms_when_paused'] = null;
+        }
+
+        $action = $validated['expiry_action'] ?? 'KEEP';
+        if ($action !== 'KEEP') {
+            $resolved = $this->resolveExpiryFromPreset(
+                $action,
+                $validated['custom_expires_at'] ?? null,
+                $tenant->subscription_expires_at
+            );
+            $updates['subscription_expires_at'] = $resolved['expires_at'];
+            $updates['plan_name'] = $resolved['plan_name'];
+            $updates['paused_at'] = null;
+            $updates['remaining_ms_when_paused'] = null;
         }
 
         $tenant->update($updates);
 
         return redirect()->route('admin.dashboard', ['tab' => 'tenants'])
-            ->with('success', "Status tenant {$tenant->business_name} diperbarui.");
+            ->with('success', "Pengaturan tenant {$tenant->business_name} diperbarui.");
     }
 
     public function generateDeviceKey(Request $request): RedirectResponse

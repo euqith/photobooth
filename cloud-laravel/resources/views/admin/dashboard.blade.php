@@ -242,14 +242,37 @@
       @if ($tab === 'tenants' && $user->isSuperAdmin())
         <div class="adm-card p-6 rounded-3xl bg-[#111827] border border-gray-800 space-y-4">
           <h3 class="adm-title text-sm font-bold uppercase tracking-wider">Buat Tenant Baru + License Key</h3>
-          <form method="POST" action="{{ route('admin.tenants.create') }}" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <form method="POST" action="{{ route('admin.tenants.create') }}" class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
             @csrf
-            <input type="text" name="business_name" required placeholder="Nama Studio / Bisnis" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700 text-xs" />
-            <input type="text" name="name" required placeholder="Nama Pemilik" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700 text-xs" />
-            <input type="email" name="email" required placeholder="Email Login Tenant" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700 text-xs" />
-            <input type="password" name="password" required placeholder="Password (min. 6)" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700 text-xs" />
-            <input type="number" name="max_devices" value="1" min="1" placeholder="Max Mesin" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700 text-xs" />
-            <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+            <input type="text" name="business_name" required placeholder="Nama Studio / Bisnis" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+            <input type="text" name="name" required placeholder="Nama Pemilik" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+            <input type="email" name="email" required placeholder="Email Login Tenant" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+            <input type="password" name="password" required placeholder="Password (min. 6)" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+
+            <select name="subscription_status" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700">
+              <option value="ACTIVE">Status: ACTIVE</option>
+              <option value="TRIAL">Status: TRIAL</option>
+            </select>
+
+            <input type="number" name="max_devices" value="1" min="1" placeholder="Max Mesin" title="Kuota Maksimal Mesin" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+
+            <select name="preset" onchange="toggleCustomDate(this, 'createCustomDateWrap')" class="adm-input px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700">
+              <option value="EVENT_1D">Masa Aktif: 1 Hari (Event)</option>
+              <option value="EVENT_3D">Masa Aktif: 3 Hari (Event)</option>
+              <option value="WEEKLY_7D">Masa Aktif: 7 Hari (1 Minggu)</option>
+              <option value="MONTHLY_1M" selected>Masa Aktif: 1 Bulan</option>
+              <option value="QUARTERLY_3M">Masa Aktif: 3 Bulan</option>
+              <option value="SEMIANNUAL_6M">Masa Aktif: 6 Bulan</option>
+              <option value="YEARLY_1Y">Masa Aktif: 1 Tahun</option>
+              <option value="LIFETIME">Masa Aktif: Lifetime (Selamanya)</option>
+              <option value="CUSTOM">Custom (Pilih Tanggal Expired)</option>
+            </select>
+
+            <div id="createCustomDateWrap" class="hidden">
+              <input type="date" name="custom_expires_at" class="adm-input w-full px-3.5 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+            </div>
+
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">
               + Tambah Tenant
             </button>
           </form>
@@ -278,7 +301,8 @@
                         {{ $t->subscription_status }}
                       </span>
                       <div class="adm-muted text-[11px] text-gray-400 mt-1">
-                        {{ $t->plan_name }} • Max {{ $t->max_devices }} mesin • Exp: {{ $t->subscription_expires_at?->format('d M Y') ?? '-' }}
+                        {{ $t->plan_name }} • Max {{ $t->max_devices }} mesin •
+                        Exp: {{ $t->subscription_expires_at ? $t->subscription_expires_at->format('d M Y') : 'Lifetime' }}
                       </div>
                     </td>
                     <td class="p-4 space-y-1.5">
@@ -315,8 +339,22 @@
                           @endforeach
                         </select>
                         <input type="number" name="max_devices" value="{{ $t->max_devices }}" min="1" title="Kuota Mesin" class="adm-input w-14 px-2 py-1.5 rounded-lg bg-[#161F30] border border-gray-700 text-xs" />
-                        <input type="number" name="extend_days" placeholder="+Hari" min="0" class="adm-input w-16 px-2 py-1.5 rounded-lg bg-[#161F30] border border-gray-700 text-xs" />
-                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">Simpan</button>
+                        <select name="expiry_action" onchange="toggleCustomDate(this, 'customDateRow_{{ $t->id }}')" class="adm-input px-2.5 py-1.5 rounded-lg bg-[#161F30] border border-gray-700 text-xs">
+                          <option value="KEEP">Masa Aktif: Tetap</option>
+                          <option value="EVENT_1D">+1 Hari</option>
+                          <option value="EVENT_3D">+3 Hari</option>
+                          <option value="WEEKLY_7D">+7 Hari (1 Minggu)</option>
+                          <option value="MONTHLY_1M">+1 Bulan</option>
+                          <option value="QUARTERLY_3M">+3 Bulan</option>
+                          <option value="SEMIANNUAL_6M">+6 Bulan</option>
+                          <option value="YEARLY_1Y">+1 Tahun</option>
+                          <option value="LIFETIME">Set Lifetime</option>
+                          <option value="CUSTOM">Custom Tanggal (Date Picker)</option>
+                        </select>
+                        <div id="customDateRow_{{ $t->id }}" class="hidden">
+                          <input type="date" name="custom_expires_at" value="{{ $t->subscription_expires_at?->format('Y-m-d') }}" class="adm-input px-2.5 py-1.5 rounded-lg bg-[#161F30] border border-gray-700 text-xs" />
+                        </div>
+                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">Simpan</button>
                       </form>
                     </td>
                   </tr>
@@ -940,6 +978,15 @@
       try { document.execCommand('copy'); } catch {}
       document.body.removeChild(ta);
       done();
+    }
+    function toggleCustomDate(selectEl, targetId) {
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      if (selectEl.value === 'CUSTOM') {
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
     }
   </script>
 </body>
