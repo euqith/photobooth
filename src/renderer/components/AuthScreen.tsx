@@ -7,7 +7,6 @@ import {
   UserPlus,
   AlertCircle,
   Loader2,
-  KeyRound,
 } from 'lucide-react';
 import { PhotoEzLogo } from './PhotoEzLogo';
 import { TenantOverview, UserAccount } from '../../shared/types';
@@ -73,18 +72,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     } finally {
       clearTimeout(timeoutId);
       setLoading(false);
-    }
-  };
-
-  const fillDemo = (role: 'superadmin' | 'tenant') => {
-    setMode('login');
-    setError(null);
-    if (role === 'superadmin') {
-      setEmail('owner@photoez.id');
-      setPassword('admin123');
-    } else {
-      setEmail('demo@photoez.id');
-      setPassword('demo123');
     }
   };
 
@@ -178,7 +165,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="owner@photoez.id"
+                placeholder="nama@email.com"
                 className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-sm text-[#17212B] focus:outline-none focus:bg-white focus:border-[#22B573] transition-colors"
               />
             </div>
@@ -191,7 +178,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 {mode === 'login' && (
                   <button
                     type="button"
-                    onClick={() => fillDemo('superadmin')}
+                    onClick={() => setError('Hubungi Owner / Administrator untuk reset password akun Anda.')}
                     className="text-[11px] font-semibold text-[#22B573] hover:text-[#15945A] cursor-pointer"
                   >
                     Forgot password?
@@ -277,30 +264,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Bottom Floating Demo Credentials Box (Invenza Style) */}
-      <div className="mt-5 w-full max-w-[420px] rounded-xl bg-[#E6F6EE]/90 border border-[#22B573]/25 px-5 py-3.5 text-center shadow-sm">
-        <div className="text-[11px] font-bold text-[#15945A] flex items-center justify-center gap-1.5 mb-2">
-          <KeyRound className="w-3.5 h-3.5" />
-          <span>Demo Credentials (Klik untuk isi otomatis)</span>
-        </div>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-[11px] text-[#334155]">
-          <button
-            type="button"
-            onClick={() => fillDemo('superadmin')}
-            className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#22B573]/20 transition-all cursor-pointer"
-          >
-            Owner: <b>owner@photoez.id</b> / <b>admin123</b>
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemo('tenant')}
-            className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#22B573]/20 transition-all cursor-pointer"
-          >
-            Tenant: <b>demo@photoez.id</b> / <b>demo123</b>
-          </button>
         </div>
       </div>
     </div>
