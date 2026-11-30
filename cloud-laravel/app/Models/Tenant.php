@@ -53,6 +53,11 @@ class Tenant extends Model
         return $this->hasMany(PhotoHistory::class);
     }
 
+    public function stripTemplates(): HasMany
+    {
+        return $this->hasMany(StripTemplate::class);
+    }
+
     public function isSubscriptionValid(): bool
     {
         if (! in_array($this->subscription_status, ['TRIAL', 'ACTIVE'], true)) {

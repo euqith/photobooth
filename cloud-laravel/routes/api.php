@@ -18,6 +18,22 @@ Route::prefix('v1')->group(function () {
     // Protected Kiosk Device Endpoints (Sanctum Bearer Token)
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/device/settings', [DeviceAuthController::class, 'settings']);
+        Route::get('/templates', function (\Illuminate\Http\Request $request) {
+            $device = $request->user();
+            $templates = \App\Models\StripTemplate::where('tenant_id', $device->tenant_id)
+                ->where('is_active', true)
+                ->latest()
+                ->get()
+                ->map(fn ($t) => [
+                    'id' => $t->id,
+                    'title' => $t->title,
+                    'strip_count' => $t->strip_count,
+                    'pose_count' => $t->pose_count,
+                    'image_url' => \Illuminate\Support\Facades\Storage::disk('public')->url($t->image_path),
+                ]);
+
+            return response()->json(['success' => true, 'templates' => $templates]);
+        });
         Route::post('/transactions/create', [TransactionController::class, 'store']);
         Route::post('/photos/upload', [PhotoUploadController::class, 'store']);
     });

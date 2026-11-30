@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\PhotoHistory;
+use App\Models\StripTemplate;
 use App\Models\Tenant;
 use App\Models\Transaction;
 use App\Models\User;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -44,7 +46,9 @@ class AdminDashboardController extends Controller
                 'photos' => $photos,
                 'tenant' => null,
                 'devices' => collect(),
+                'templates' => collect(),
                 'transactions' => collect(),
+                'operators' => collect(),
                 'tenantStats' => null,
             ]);
         }
@@ -52,8 +56,31 @@ class AdminDashboardController extends Controller
         // Tenant / Operator strictly scoped to their own tenant_id
         $tenant = Tenant::findOrFail($user->tenant_id);
         $devices = Device::where('tenant_id', $tenant->id)->latest()->get();
-        $transactions = Transaction::where('tenant_id', $tenant->id)->latest()->limit(100)->get();
-        $photos = PhotoHistory::where('tenant_id', $tenant->id)->latest()->limit(60)->get();
+        $templates = StripTemplate::where('tenant_id', $tenant->id)->latest()->get();
+        $operators = User::where('tenant_id', $tenant->id)->where('role', 'operator')->latest()->get();
+
+        $txQuery = Transaction::where('tenant_id', $tenant->id)->latest();
+        if ($request->filled('tx_status') && $request->query('tx_status') !== 'ALL') {
+            $txQuery->where('status', $request->query('tx_status'));
+        }
+        if ($request->filled('tx_search')) {
+            $search = trim((string) $request->query('tx_search'));
+            $txQuery->where(function ($q) use ($search) {
+                $q->where('order_id', 'like', "%{$search}%")
+                    ->orWhere('voucher_code', 'like', "%{$search}%");
+            });
+        }
+        $transactions = $txQuery->limit(100)->get();
+
+        $photoQuery = PhotoHistory::where('tenant_id', $tenant->id)->latest();
+        if ($request->filled('photo_search')) {
+            $photoSearch = trim((string) $request->query('photo_search'));
+            $photoQuery->where('session_uid', 'like', "%{$photoSearch}%");
+        }
+        if ($request->query('photo_filter') === 'BOOMERANG') {
+            $photoQuery->whereNotNull('boomerang_path');
+        }
+        $photos = $photoQuery->limit(60)->get();
 
         $todayPaid = Transaction::where('tenant_id', $tenant->id)
             ->whereDate('created_at', today())
@@ -70,11 +97,12 @@ class AdminDashboardController extends Controller
             'provider' => strtoupper((string) data_get($tenant->booth_settings, 'payment.provider', 'midtrans')),
             'paymentMode' => (string) data_get($tenant->booth_settings, 'payment.mode', 'free'),
             'totalPhotos' => PhotoHistory::where('tenant_id', $tenant->id)->count(),
+            'activeTemplates' => $templates->where('is_active', true)->count(),
         ];
 
-        $allowedTabs = ['overview', 'devices', 'transactions', 'gallery', 'pin'];
+        $allowedTabs = ['overview', 'devices', 'templates', 'transactions', 'gallery', 'pin'];
         if ($user->isTenant()) {
-            $allowedTabs[] = 'settings';
+            $allowedTabs = array_merge($allowedTabs, ['settings', 'hardware', 'operators']);
         }
 
         return view('admin.dashboard', [
@@ -85,7 +113,9 @@ class AdminDashboardController extends Controller
             'photos' => $photos,
             'tenant' => $tenant,
             'devices' => $devices,
+            'templates' => $templates,
             'transactions' => $transactions,
+            'operators' => $operators,
             'tenantStats' => $tenantStats,
         ]);
     }
@@ -120,6 +150,8 @@ class AdminDashboardController extends Controller
                         'mode' => 'free',
                         'provider' => 'midtrans',
                         'sessionPrice' => 35000,
+                        'qrisTimeoutSeconds' => 180,
+                        'vouchers' => [],
                     ],
                 ],
             ]);
@@ -153,9 +185,13 @@ class AdminDashboardController extends Controller
         $validated = $request->validate([
             'subscription_status' => ['required', 'in:TRIAL,ACTIVE,PAUSED,SUSPENDED,EXPIRED'],
             'extend_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'max_devices' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
         $updates = ['subscription_status' => $validated['subscription_status']];
+        if (! empty($validated['max_devices'])) {
+            $updates['max_devices'] = (int) $validated['max_devices'];
+        }
         if (! empty($validated['extend_days'])) {
             $base = $tenant->subscription_expires_at && $tenant->subscription_expires_at->isFuture()
                 ? $tenant->subscription_expires_at
@@ -187,7 +223,7 @@ class AdminDashboardController extends Controller
         Device::create([
             'tenant_id' => $tenant->id,
             'license_key' => $key,
-            'device_name' => $request->input('device_name', 'Booth '.($tenant->devices()->count() + 1)),
+            'device_name' => $request->input('device_name') ?: 'Booth '.($tenant->devices()->count() + 1),
             'is_active' => true,
         ]);
 
@@ -210,6 +246,90 @@ class AdminDashboardController extends Controller
         return back()->with('success', "Binding perangkat untuk key {$device->license_key} berhasil di-reset.");
     }
 
+    public function toggleDevice(Request $request, Device $device): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isSuperAdmin() || ($user->isTenant() && $device->tenant_id === $user->tenant_id), 403);
+
+        $device->update(['is_active' => ! $device->is_active]);
+
+        return back()->with('success', "Status key {$device->license_key} berhasil diubah.");
+    }
+
+    public function uploadTemplate(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant(), 403);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:191'],
+            'strip_count' => ['required', 'integer', 'in:1,2'],
+            'pose_count' => ['required', 'integer', 'min:1', 'max:10'],
+            'template_file' => ['required', 'file', 'mimes:png', 'max:15360'],
+        ], [
+            'template_file.mimes' => 'File template strip wajib berformat PNG.',
+            'template_file.max' => 'Ukuran file PNG maksimal 15 MB.',
+        ]);
+
+        $path = $request->file('template_file')->store("tenants/{$user->tenant_id}/templates", 'public');
+
+        StripTemplate::create([
+            'tenant_id' => $user->tenant_id,
+            'title' => $validated['title'],
+            'image_path' => $path,
+            'strip_count' => (int) $validated['strip_count'],
+            'pose_count' => (int) $validated['pose_count'],
+            'is_active' => true,
+        ]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'templates'])
+            ->with('success', "Template \"{$validated['title']}\" ({$validated['strip_count']} Strip • {$validated['pose_count']} Pose) berhasil diunggah.");
+    }
+
+    public function updateTemplateConfig(Request $request, StripTemplate $template): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant() && $template->tenant_id === $user->tenant_id, 403);
+
+        $validated = $request->validate([
+            'strip_count' => ['required', 'integer', 'in:1,2'],
+            'pose_count' => ['required', 'integer', 'min:1', 'max:10'],
+        ]);
+
+        $template->update([
+            'strip_count' => (int) $validated['strip_count'],
+            'pose_count' => (int) $validated['pose_count'],
+        ]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'templates'])
+            ->with('success', "Pengaturan strip/pose template \"{$template->title}\" diperbarui.");
+    }
+
+    public function toggleTemplate(Request $request, StripTemplate $template): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant() && $template->tenant_id === $user->tenant_id, 403);
+
+        $template->update(['is_active' => ! $template->is_active]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'templates'])
+            ->with('success', "Status template \"{$template->title}\" diperbarui.");
+    }
+
+    public function deleteTemplate(Request $request, StripTemplate $template): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant() && $template->tenant_id === $user->tenant_id, 403);
+
+        if ($template->image_path) {
+            Storage::disk('public')->delete($template->image_path);
+        }
+        $template->delete();
+
+        return redirect()->route('admin.dashboard', ['tab' => 'templates'])
+            ->with('success', 'Template strip berhasil dihapus permanen.');
+    }
+
     public function updateBoothSettings(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -220,25 +340,154 @@ class AdminDashboardController extends Controller
             'mode' => ['required', 'in:free,paid'],
             'provider' => ['required', 'in:sandbox,midtrans,xendit'],
             'sessionPrice' => ['required', 'integer', 'min:0'],
+            'qrisTimeoutSeconds' => ['nullable', 'integer', 'min:30', 'max:900'],
             'midtransServerKey' => ['nullable', 'string', 'max:191'],
             'midtransClientKey' => ['nullable', 'string', 'max:191'],
             'midtransMerchantId' => ['nullable', 'string', 'max:191'],
+            'xenditApiKey' => ['nullable', 'string', 'max:191'],
         ]);
 
         $settings = $tenant->booth_settings ?? [];
+        $existingVouchers = data_get($settings, 'payment.vouchers', []);
+
         $settings['payment'] = [
             'mode' => $validated['mode'],
             'provider' => $validated['provider'],
             'sessionPrice' => (int) $validated['sessionPrice'],
+            'qrisTimeoutSeconds' => (int) ($validated['qrisTimeoutSeconds'] ?? 180),
             'midtransServerKey' => $validated['midtransServerKey'] ?? '',
             'midtransClientKey' => $validated['midtransClientKey'] ?? '',
             'midtransMerchantId' => $validated['midtransMerchantId'] ?? '',
+            'xenditApiKey' => $validated['xenditApiKey'] ?? '',
+            'vouchers' => is_array($existingVouchers) ? $existingVouchers : [],
         ];
 
         $tenant->update(['booth_settings' => $settings]);
 
         return redirect()->route('admin.dashboard', ['tab' => 'settings'])
             ->with('success', 'Pengaturan booth & pembayaran berhasil disimpan.');
+    }
+
+    public function addVoucher(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant(), 403);
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:32'],
+            'type' => ['required', 'in:percentage,fixed'],
+            'value' => ['required', 'integer', 'min:1'],
+            'label' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        if ($validated['type'] === 'percentage' && $validated['value'] > 100) {
+            return back()->withErrors(['voucher' => 'Diskon persentase maksimal 100%.']);
+        }
+
+        $tenant = Tenant::findOrFail($user->tenant_id);
+        $settings = $tenant->booth_settings ?? [];
+        $vouchers = collect(data_get($settings, 'payment.vouchers', []))
+            ->reject(fn ($v) => strtoupper((string) ($v['code'] ?? '')) === strtoupper(trim($validated['code'])))
+            ->values()
+            ->all();
+
+        $vouchers[] = [
+            'code' => strtoupper(trim($validated['code'])),
+            'type' => $validated['type'],
+            'value' => (int) $validated['value'],
+            'label' => trim((string) ($validated['label'] ?? '')),
+        ];
+
+        data_set($settings, 'payment.vouchers', $vouchers);
+        $tenant->update(['booth_settings' => $settings]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'settings'])
+            ->with('success', 'Voucher diskon '.strtoupper(trim($validated['code'])).' berhasil ditambahkan.');
+    }
+
+    public function deleteVoucher(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant(), 403);
+
+        $code = strtoupper(trim((string) $request->input('code')));
+        $tenant = Tenant::findOrFail($user->tenant_id);
+        $settings = $tenant->booth_settings ?? [];
+        $vouchers = collect(data_get($settings, 'payment.vouchers', []))
+            ->reject(fn ($v) => strtoupper((string) ($v['code'] ?? '')) === $code)
+            ->values()
+            ->all();
+
+        data_set($settings, 'payment.vouchers', $vouchers);
+        $tenant->update(['booth_settings' => $settings]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'settings'])
+            ->with('success', "Voucher {$code} berhasil dihapus.");
+    }
+
+    public function updateHardwareSettings(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant(), 403);
+
+        $validated = $request->validate([
+            'cameraProvider' => ['required', 'in:gphoto2,edsdk,mock'],
+            'countdownSeconds' => ['required', 'integer', 'in:3,5,10'],
+            'maxRetakes' => ['required', 'integer', 'min:0', 'max:5'],
+            'printerDryRun' => ['nullable', 'boolean'],
+            'boomerangEnabled' => ['nullable', 'boolean'],
+        ]);
+
+        $tenant = Tenant::findOrFail($user->tenant_id);
+        $settings = $tenant->booth_settings ?? [];
+        $settings['kiosk'] = [
+            'cameraProvider' => $validated['cameraProvider'],
+            'countdownSeconds' => (int) $validated['countdownSeconds'],
+            'maxRetakes' => (int) $validated['maxRetakes'],
+            'printerDryRun' => $request->boolean('printerDryRun'),
+            'boomerangEnabled' => $request->boolean('boomerangEnabled'),
+        ];
+
+        $tenant->update(['booth_settings' => $settings]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'hardware'])
+            ->with('success', 'Pengaturan hardware & kiosk berhasil disimpan.');
+    }
+
+    public function createOperator(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant(), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:191'],
+            'email' => ['required', 'email', 'max:191', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:6'],
+        ]);
+
+        User::create([
+            'tenant_id' => $user->tenant_id,
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'role' => 'operator',
+            'password' => Hash::make($validated['password']),
+            'admin_pin_hash' => Hash::make('1234'),
+            'is_active' => true,
+        ]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'operators'])
+            ->with('success', "Akun operator {$validated['name']} berhasil dibuat.");
+    }
+
+    public function toggleOperator(Request $request, User $operator): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant() && $operator->tenant_id === $user->tenant_id && $operator->isOperator(), 403);
+
+        $operator->update(['is_active' => ! $operator->is_active]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'operators'])
+            ->with('success', "Status operator {$operator->name} diperbarui.");
     }
 
     public function testMidtrans(Request $request): RedirectResponse
