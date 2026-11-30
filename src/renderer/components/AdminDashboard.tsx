@@ -232,7 +232,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const correctPin = '1234';
+  const correctPin = settings?.adminPin || '1234';
+
+  useEffect(() => {
+    fetchSettings();
+  }, []);
 
   const fetchStatus = () => {
     setIsRefreshing(true);
@@ -1139,7 +1143,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* ================= TAB: LICENSING & PAIRING ================= */}
             {activeTab === 'licensing' && (
-              <LicensingPairingTab authToken={authToken || null} isLight={theme === 'light'} />
+              <LicensingPairingTab
+                authToken={authToken || null}
+                isLight={theme === 'light'}
+                currentPin={settings?.adminPin || '1234'}
+                onUpdatePin={async (newPin) => {
+                  const updated = { ...settings, adminPin: newPin };
+                  setSettings(updated);
+                  const res = await fetch(getApiUrl('/api/admin/settings'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify(updated),
+                  });
+                  const data = await res.json();
+                  if (!data.success) throw new Error(data.error || 'Gagal menyimpan PIN');
+                }}
+              />
             )}
 
             {/* ================= TAB 1: OVERVIEW (Invenza Style) ================= */}

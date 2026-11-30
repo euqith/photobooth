@@ -11,6 +11,9 @@ import {
   Unlink,
   Link2,
   Clock,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { TenantOverview, LocalLicenseConfig } from '../../../shared/types';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -18,6 +21,8 @@ import { copyToClipboard } from '../../utils/clipboard';
 interface LicensingPairingTabProps {
   authToken: string | null;
   isLight: boolean;
+  currentPin?: string;
+  onUpdatePin?: (newPin: string) => Promise<void>;
 }
 
 const getApiUrl = (endpoint: string) => {
@@ -30,6 +35,8 @@ const getApiUrl = (endpoint: string) => {
 export const LicensingPairingTab: React.FC<LicensingPairingTabProps> = ({
   authToken,
   isLight,
+  currentPin = '1234',
+  onUpdatePin,
 }) => {
   const [overview, setOverview] = useState<TenantOverview | null>(null);
   const [localStatus, setLocalStatus] = useState<{
@@ -45,6 +52,34 @@ export const LicensingPairingTab: React.FC<LicensingPairingTabProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [showCurrentPin, setShowCurrentPin] = useState(false);
+  const [savingPin, setSavingPin] = useState(false);
+
+  const handleSavePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPin.trim() || newPin.trim().length < 4) {
+      setFeedback({ ok: false, msg: 'PIN minimal 4 digit/karakter.' });
+      return;
+    }
+    if (newPin.trim() !== confirmPin.trim()) {
+      setFeedback({ ok: false, msg: 'Konfirmasi PIN tidak cocok.' });
+      return;
+    }
+    if (!onUpdatePin) return;
+    setSavingPin(true);
+    try {
+      await onUpdatePin(newPin.trim());
+      setFeedback({ ok: true, msg: 'PIN Kiosk akun berhasil diperbarui & disinkronkan!' });
+      setNewPin('');
+      setConfirmPin('');
+    } catch (err: any) {
+      setFeedback({ ok: false, msg: err?.message || 'Gagal memperbarui PIN' });
+    } finally {
+      setSavingPin(false);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -360,6 +395,85 @@ export const LicensingPairingTab: React.FC<LicensingPairingTabProps> = ({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Ganti PIN Keamanan Kiosk (Per Akun) */}
+      <div className={`rounded-2xl border p-6 space-y-4 ${cardBg}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className={`text-base font-bold ${textPrimary}`}>
+                Pengaturan PIN Operator Kiosk (Per Akun)
+              </h3>
+              <p className={`text-xs ${textMuted}`}>
+                PIN digunakan untuk membuka menu Setting tersembunyi (tap 5x pojok kiri atas) di layar Kiosk PC lokal.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className={textMuted}>PIN Saat Ini:</span>
+            <code
+              className={`px-2.5 py-1 rounded-lg font-mono font-bold ${
+                isLight ? 'bg-gray-100 text-gray-800' : 'bg-slate-800 text-slate-200'
+              }`}
+            >
+              {showCurrentPin ? currentPin : '••••'}
+            </code>
+            <button
+              type="button"
+              onClick={() => setShowCurrentPin(!showCurrentPin)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-[#22B573] cursor-pointer"
+              title="Tampilkan / Sembunyikan PIN"
+            >
+              {showCurrentPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleSavePin} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className={`block text-xs font-semibold mb-1.5 ${textMuted}`}>PIN Baru</label>
+            <input
+              type="password"
+              inputMode="numeric"
+              placeholder="Minimal 4 digit (mis: 5678)"
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value)}
+              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono ${
+                isLight
+                  ? 'bg-gray-50 border-gray-200 text-gray-900'
+                  : 'bg-slate-800 border-slate-700 text-white'
+              }`}
+            />
+          </div>
+          <div>
+            <label className={`block text-xs font-semibold mb-1.5 ${textMuted}`}>Konfirmasi PIN Baru</label>
+            <input
+              type="password"
+              inputMode="numeric"
+              placeholder="Ulangi PIN baru"
+              value={confirmPin}
+              onChange={(e) => setConfirmPin(e.target.value)}
+              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono ${
+                isLight
+                  ? 'bg-gray-50 border-gray-200 text-gray-900'
+                  : 'bg-slate-800 border-slate-700 text-white'
+              }`}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingPin}
+            className="py-2.5 px-4 rounded-xl bg-[#22B573] hover:bg-[#15945A] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
+          >
+            {savingPin ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+            <span>Simpan PIN Baru</span>
+          </button>
+        </form>
       </div>
     </div>
   );
