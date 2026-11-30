@@ -979,6 +979,7 @@ export function startServer(port: number = Number(PORT)): Promise<number> {
         return st !== 'IDLE';
       };
       const runTemplateSync = () => {
+        void SaasManager.getInstance().syncSettingsFromCloud(settingsManager);
         void SaasManager.getInstance().syncTemplatesInBackground((activeTemplates) => {
           if (!isBoothBusy()) {
             io.emit('templates:updated', activeTemplates);

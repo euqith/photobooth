@@ -223,7 +223,12 @@ export class SessionManager {
       this.settingsManager.getSettings().payment.sessionPrice ||
       50000;
 
-    const discountInfo = this.settingsManager.calculateDiscount(code, originalPrice);
+    let discountInfo = this.settingsManager.calculateDiscount(code, originalPrice);
+    if (!discountInfo.valid || !discountInfo.voucher) {
+      // Pull latest vouchers/settings from connected Cloud Tenant in case voucher was just added
+      await SaasManager.getInstance().syncSettingsFromCloud(this.settingsManager);
+      discountInfo = this.settingsManager.calculateDiscount(code, originalPrice);
+    }
     if (!discountInfo.valid || !discountInfo.voucher) {
       const res = { success: false, message: 'Kode voucher tidak valid atau sudah tidak aktif.' };
       this.io.emit('payment:voucherResult', res);
