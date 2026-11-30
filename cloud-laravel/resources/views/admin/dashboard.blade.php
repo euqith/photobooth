@@ -467,7 +467,7 @@
           @forelse ($templates as $tpl)
             <div class="adm-card p-4 rounded-3xl bg-[#111827] border border-gray-800 flex flex-col justify-between space-y-4">
               <div class="flex gap-4 items-start">
-                <img src="{{ Storage::disk('public')->url($tpl->image_path) }}" alt="{{ $tpl->title }}" class="w-24 h-36 object-contain rounded-xl bg-black p-1 border border-gray-800 shrink-0" />
+                <img src="/storage/{{ $tpl->image_path }}" alt="{{ $tpl->title }}" class="w-24 h-36 object-contain rounded-xl bg-black p-1 border border-gray-800 shrink-0" />
                 <div class="flex-1 min-w-0 space-y-2">
                   <h4 class="adm-title text-sm font-bold truncate">{{ $tpl->title }}</h4>
                   <div class="flex flex-wrap gap-1">
@@ -588,7 +588,7 @@
           @forelse ($photos as $photo)
             <div class="adm-card rounded-2xl bg-[#111827] border border-gray-800 overflow-hidden flex flex-col">
               @if ($photo->strip_path)
-                <img src="{{ Storage::disk('public')->url($photo->strip_path) }}" alt="Photo" class="w-full h-56 object-contain bg-black p-2" />
+                <img src="/storage/{{ $photo->strip_path }}" alt="Photo" class="w-full h-56 object-contain bg-black p-2" />
               @endif
               <div class="p-4 space-y-1 text-xs">
                 <div class="adm-title font-bold truncate">{{ $photo->session_uid }}</div>

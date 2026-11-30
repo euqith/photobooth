@@ -31,7 +31,7 @@ Route::prefix('v1')->group(function () {
                     'strip_count' => $t->strip_count,
                     'pose_count' => $t->pose_count,
                     'is_active' => (bool) $t->is_active,
-                    'image_url' => \Illuminate\Support\Facades\Storage::disk('public')->url($t->image_path),
+                    'image_url' => url('storage/'.$t->image_path),
                 ]);
 
             return response()->json(['success' => true, 'templates' => $templates]);

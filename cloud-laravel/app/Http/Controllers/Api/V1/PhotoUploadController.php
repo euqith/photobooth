@@ -82,9 +82,9 @@ class PhotoUploadController extends Controller
                 'session_uid' => $history->session_uid,
                 'strip_count' => $history->strip_count,
                 'pose_count' => $history->pose_count,
-                'print_url' => Storage::disk('public')->url($printPath),
-                'strip_url' => Storage::disk('public')->url($stripPath),
-                'boomerang_url' => $boomerangPath ? Storage::disk('public')->url($boomerangPath) : null,
+                'print_url' => url('storage/'.$printPath),
+                'strip_url' => url('storage/'.$stripPath),
+                'boomerang_url' => $boomerangPath ? url('storage/'.$boomerangPath) : null,
                 'public_share_url' => $publicShareUrl,
             ],
         ], $history->wasRecentlyCreated ? 201 : 200);
