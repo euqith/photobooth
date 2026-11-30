@@ -143,7 +143,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="text-[110px] sm:text-[180px] lg:text-[260px] leading-[0.82] tracking-tight uppercase text-[#2B2E33] select-none"
               style={{ fontFamily: "'Bebas Neue', sans-serif" }}
             >
-              Shoot
+              PhotoEZ
             </h1>
 
             {/* Hero Portrait Overlay */}
