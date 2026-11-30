@@ -1,74 +1,68 @@
-# Panduan Deploy PhotoEZ (Web Admin + Landing Page & Desktop App Client)
+# Panduan Deploy PhotoEZ (Hostinger Web Hosting + Desktop App Client)
 
 Repository ini berisi **2 aplikasi** dalam satu codebase:
-1. **Web Admin & Landing Page (Cloud Portal)** — berjalan di hosting Node.js (`src/cloud/server.ts`) dengan database MySQL.
-2. **Desktop App Client (Kiosk Photobooth)** — berjalan di PC Client (Windows/macOS via Electron + server lokal `src/server/index.ts`).
+1. **Web Admin & Landing Page (Cloud Portal)** — berjalan di **Hostinger Web Hosting (Node.js Web App)** melalui `dist/cloud/server.js`.
+2. **Desktop App Client (Kiosk Photobooth)** — berjalan di **PC Client** (Windows/macOS via Electron + server lokal `src/server/index.ts`).
 
 ---
 
-## Bagian 1: Deploy Web Admin & Landing Page ke Hosting (Auto-Deploy Git)
+## Bagian 1: Deploy Web Admin & Landing Page di Hostinger Web Hosting (Auto-Deploy Git)
 
-### 1.1. Persiapan Database MySQL
-1. Buat database MySQL baru di hosting (misal: `photoez_saas`).
-2. Import skema tabel dari file `database/schema.sql` ke database tersebut (via phpMyAdmin, Adminer, atau CLI `mysql -u user -p photoez_saas < database/schema.sql`).
-   > Catatan: Aplikasi juga mendukung fallback JSON (`config/saas_db.json`) jika MySQL belum terhubung, namun untuk produksi di hosting wajib menggunakan MySQL agar data persisten saat auto-deploy.
+### 1.1. Buat Database MySQL di Hostinger hPanel
+1. Masuk ke **hPanel Hostinger** → **Databases** → **Management**.
+2. Buat database MySQL baru + user database (catat **Nama Database**, **Username**, dan **Password**).
+3. Buka **phpMyAdmin** untuk database tersebut → pilih tab **Import** → upload file `database/schema.sql` dari repository ini → klik **Import**.
 
-### 1.2. Environment Variables (`.env` / Panel Hosting)
-Isi variabel lingkungan berikut di panel hosting (atau file `.env` di root server):
+### 1.2. Setup Aplikasi Node.js & Auto-Deploy Git di Hostinger hPanel
+1. Di hPanel, buka **Websites** → **Add Website** (atau kelola website Anda) → pilih **Node.js Web App** → hubungkan ke **GitHub Repository** ini.
+2. Gunakan pengaturan berikut:
+   - **Node.js Version**: **20.x** (atau **22.x**)
+   - **Build Command**: `npm run build` *(otomatis menjalankan `build:cloud-renderer` + `build:main`)*
+   - **Start Command**: `npm start` *(otomatis menjalankan `CLOUD_MODE=true node dist/cloud/server.js`)*
+   - **Auto-Deploy**: Aktifkan agar setiap `git push` ke branch `main` otomatis build & restart aplikasi.
+
+### 1.3. Environment Variables di Hostinger hPanel
+Tambahkan variabel berikut pada menu **Environment Variables** di Node.js Web App Hostinger:
+
 ```env
 NODE_ENV=production
 CLOUD_MODE=true
-PORT=4000
-PHOTOEZ_JWT_SECRET=isi_dengan_string_acak_minimal_32_karakter
+ELECTRON_SKIP_BINARY_DOWNLOAD=1
+PHOTOEZ_JWT_SECRET=ganti_dengan_secret_acak_minimal_32_karakter
 
-# Koneksi MySQL (pilih salah satu: MYSQL_* atau DATABASE_URL)
+# Koneksi MySQL Hostinger
 MYSQL_HOST=localhost
 MYSQL_PORT=3306
-MYSQL_USER=user_db_anda
-MYSQL_PASSWORD=password_db_anda
-MYSQL_DATABASE=photoez_saas
+MYSQL_USER=u123456789_photoez
+MYSQL_PASSWORD=password_mysql_anda
+MYSQL_DATABASE=u123456789_photoez_db
 ```
 
-### 1.3. Konfigurasi Build & Start (Auto-Deploy Git)
-Saat mengatur Auto-Deploy dari Git (cPanel, aaPanel, Coolify, Railway, Render, atau VPS):
-- **Node.js Version**: Disarankan **Node.js 20 LTS** atau **22 LTS**.
-- **Install Command**:
-  ```bash
-  npm install --include=dev
-  ```
-  *(Penting: flag `--include=dev` memastikan `vite`, `typescript`, dan `tailwindcss` ikut terpasang untuk proses build walaupun `NODE_ENV=production`).*
-- **Build Command**:
-  ```bash
-  npm run build:cloud
-  ```
-  *(Atau `npm run build` — keduanya menjalankan `build:cloud-renderer` + `build:main` dan menghasilkan folder `dist/cloud-renderer` dan `dist/cloud/server.js`).*
-- **Start Command**:
-  ```bash
-  npm run start:cloud
-  ```
-  *(Atau menggunakan `Procfile` yang sudah tersedia: `web: npm run start:cloud`, atau PM2 di VPS via `pm2 start ecosystem.config.cjs`).*
+> **Penting (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`)**:
+> Repository ini juga memiliki dependensi `electron` untuk build aplikasi desktop. Menambahkan `ELECTRON_SKIP_BINARY_DOWNLOAD=1` di Hostinger mencegah server shared hosting mengunduh binary Electron (~100 MB) saat `npm install`, sehingga proses auto-deploy jauh lebih cepat dan tidak kehabisan RAM/timeout.
+>
+> **Catatan `PORT`**: Jangan hardcode `PORT` jika Hostinger menyediakannya otomatis; server sudah membaca `process.env.PORT || 4000`.
+>
+> **Jika build gagal karena `devDependencies` tidak terinstall**: Setel install command di Hostinger menjadi `npm install --include=dev` (atau pastikan `NODE_ENV` tidak memblokir `devDependencies` saat tahap install).
 
-### 1.4. Verifikasi Setelah Deploy
-1. Buka `https://domainanda.com/api/health`
-   - Pastikan respon JSON: `{"ok": true, "database": "mysql", ...}`
-2. Buka `https://domainanda.com/` untuk memastikan **Landing Page** dan aset gambar (`/shooote-assets/...`) tampil normal.
-3. Buka `https://domainanda.com/login` atau `/register` untuk masuk ke **Web Admin Portal**.
-
-### 1.5. Catatan Auto-Deploy & Folder Persisten
-- Jangan menghapus folder `public/templates/` di server jika tenant sudah mengunggah template custom, atau pastikan volume/storage persisten diarahkan ke `public/templates/` dan `output/` bila menggunakan container (Docker/Coolify/Railway).
+### 1.4. Verifikasi Setelah Auto-Deploy
+1. Cek `https://domainanda.com/api/health`
+   - Pastikan respon: `{"ok": true, "app": "PhotoEZ Cloud Portal", "database": "mysql", ...}`
+2. Cek `https://domainanda.com/` → Landing Page PhotoEZ dan semua gambar tampil normal.
+3. Cek `https://domainanda.com/login` dan `/register` → Portal Web Admin Super Admin & Tenant siap digunakan.
 
 ---
 
 ## Bagian 2: Build & Testing Desktop App Client (PC Client Kiosk)
 
 ### 2.1. Konfigurasi `.env` di PC Client
-Salin `.env.example` menjadi `.env` di root folder proyek pada PC Client, lalu arahkan ke domain Web Admin yang sudah online:
+Salin `.env.example` menjadi `.env` di root folder proyek pada PC Client, lalu arahkan ke domain Hostinger Anda:
 ```env
 CLOUD_API_URL=https://domainanda.com
 PUBLIC_SHARE_URL=https://domainanda.com
 ```
-- `CLOUD_API_URL`: Dipakai Kiosk PC untuk verifikasi Lisensi & Device Key serta sinkronisasi sesi/transaksi/omset ke akun Tenant di Web Admin.
-- `PUBLIC_SHARE_URL`: Dipakai untuk QR Code hasil foto agar tamu dapat mengunduh foto/boomerang.
+- `CLOUD_API_URL`: Dipakai Kiosk PC untuk verifikasi **License Key & Device Key** serta sinkronisasi sesi/transaksi/omset ke akun Tenant di Web Admin Hostinger.
+- `PUBLIC_SHARE_URL`: Dipakai untuk QR Code agar tamu bisa mengunduh foto/boomerang.
 
 ### 2.2. Menjalankan Mode Testing di PC Client
 Pastikan Node.js >= 20 sudah terpasang di PC Client, lalu jalankan:
@@ -76,7 +70,7 @@ Pastikan Node.js >= 20 sudah terpasang di PC Client, lalu jalankan:
 npm install
 npm run build:renderer
 npm run build:main
-npm start
+npm run start:desktop
 ```
 Untuk mode development dengan hot-reload UI:
 ```bash
@@ -84,10 +78,8 @@ npm run dev
 ```
 
 ### 2.3. Build Installer Desktop Windows (`.exe`)
-Untuk menghasilkan file installer `Setup-PhotoEZ-v1.0.0-x64.exe` (folder output `release/`):
+Untuk menghasilkan installer `Setup-PhotoEZ-v1.0.0-x64.exe` di folder `release/`:
 ```bash
 npm run build:win
 ```
-> **Catatan Windows Build**:
-> - Jalankan `npm run build:win` di PC Windows (atau environment yang mendukung NSIS target) agar binary native `sharp` dan `ffmpeg-static` sesuai arsitektur Windows x64.
-> - Setelah terpasang di PC Client, buka Kiosk, masukkan **License Key** yang dibuat dari dashboard Tenant di Web Admin untuk melakukan pairing perangkat.
+> Jalankan `npm run build:win` di PC Windows agar binary native (`sharp` & `ffmpeg-static`) sesuai dengan Windows x64. Setelah terpasang, masukkan **License Key** yang dibuat dari dashboard Tenant di Web Admin Hostinger untuk pairing perangkat.

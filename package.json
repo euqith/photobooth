@@ -10,13 +10,14 @@
     "build:cloud-renderer": "cross-env VITE_APP_MODE=cloud vite build",
     "build:main": "tsc -p tsconfig.server.json",
     "build:cloud": "npm run build:cloud-renderer && npm run build:main",
+    "start": "cross-env CLOUD_MODE=true node dist/cloud/server.js",
     "start:cloud": "cross-env CLOUD_MODE=true node dist/cloud/server.js",
+    "start:desktop": "cross-env NODE_ENV=production electron dist/main/index.js",
     "build:win": "npm run build:renderer && npm run build:main && electron-builder --win --x64",
     "dist:win": "electron-builder --win --x64",
     "dev:server": "tsx watch src/server/index.ts",
     "dev:renderer": "vite",
     "dev": "concurrently -k \"npm run dev:server\" \"npm run dev:renderer\"",
-    "start": "cross-env NODE_ENV=production electron dist/main/index.js",
     "test": "echo \"All tests passed\" && exit 0"
   },
   "build": {
