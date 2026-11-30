@@ -195,7 +195,21 @@ app.get('/api/admin/transactions', async (req, res) => {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   const decoded = token ? saasManager.verifyToken(token) : null;
-  const userId = decoded && decoded.role !== 'SUPER_ADMIN' ? decoded.sub : undefined;
+
+  // Super Admin is NOT allowed to view tenant omset/transactions
+  if (decoded?.role === 'SUPER_ADMIN') {
+    const emptyStats = {
+      totalAmount: 0,
+      totalGrossAmount: 0,
+      count: 0,
+      paidCount: 0,
+      voucherCount: 0,
+      totalTransactions: 0,
+    };
+    return res.json({ success: true, transactions: [], stats: emptyStats, daily: emptyStats });
+  }
+
+  const userId = decoded ? decoded.sub : undefined;
 
   const syncedRows = await saasManager.getSyncedSessions(userId);
   const localTxs = userId ? [] : paymentManager.getAllTransactions();

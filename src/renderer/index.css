@@ -228,6 +228,10 @@
 .admin-day-mode .invenza-welcome-banner * {
   color: #ffffff !important;
 }
+.admin-day-mode .invenza-welcome-banner button.bg-white,
+.admin-day-mode .invenza-welcome-banner button.bg-white * {
+  color: #15945A !important;
+}
 .admin-day-mode .bg-black\/75 {
   color: #ffffff !important;
 }

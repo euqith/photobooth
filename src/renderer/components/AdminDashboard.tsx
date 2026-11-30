@@ -211,6 +211,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     totalGrossAmount: 0,
     voucherCount: 0,
   });
+  const [superAdminSummary, setSuperAdminSummary] = useState({
+    totalTenants: 0,
+    activeTenants: 0,
+    totalLicenses: 0,
+    boundDevices: 0,
+  });
 
   // Photo History Gallery State
   const [photoSessions, setPhotoSessions] = useState<PhotoHistorySession[]>([]);
@@ -361,10 +367,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     if (isAuthenticated) {
       fetchStatus();
-      fetchSettings();
-      fetchTemplates();
-      fetchTransactions();
       fetchPhotoHistory();
+      if (currentUser?.role === 'SUPER_ADMIN') {
+        fetch(getApiUrl('/api/v1/superadmin/tenants'), { headers: getAuthHeaders() })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d.success && Array.isArray(d.tenants)) {
+              const tenantsOnly = d.tenants.filter((t: any) => t.user?.role !== 'SUPER_ADMIN');
+              const activeCount = tenantsOnly.filter(
+                (t: any) => t.subscription?.status === 'ACTIVE' || t.subscription?.status === 'TRIAL'
+              ).length;
+              const allLics = tenantsOnly.flatMap((t: any) => t.licenses || []);
+              const boundCount = allLics.filter((l: any) => !!l.machineFingerprint).length;
+              setSuperAdminSummary({
+                totalTenants: tenantsOnly.length,
+                activeTenants: activeCount,
+                totalLicenses: allLics.length,
+                boundDevices: boundCount,
+              });
+            }
+          })
+          .catch(() => {});
+      } else {
+        fetchSettings();
+        fetchTemplates();
+        fetchTransactions();
+      }
     }
   }, [isAuthenticated, authToken, currentUser?.id]);
 
@@ -1054,21 +1082,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               )}
 
-              {/* Camera Pill */}
-              <div
-                className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold ${
-                  cameraStatus?.connected
-                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-400'
-                    : 'bg-amber-950/40 border-amber-500/40 text-amber-400'
-                }`}
-              >
+              {/* Camera Pill (Tenant / Local Kiosk Only) */}
+              {currentUser?.role !== 'SUPER_ADMIN' && (
                 <div
-                  className={`w-2 h-2 rounded-full ${
-                    cameraStatus?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                  className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold ${
+                    cameraStatus?.connected
+                      ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-400'
+                      : 'bg-amber-950/40 border-amber-500/40 text-amber-400'
                   }`}
-                />
-                <span>{activeProvider === 'gphoto2' ? 'Canon EOS' : 'Mock Cam'}</span>
-              </div>
+                >
+                  <div
+                    className={`w-2 h-2 rounded-full ${
+                      cameraStatus?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    }`}
+                  />
+                  <span>{activeProvider === 'gphoto2' ? 'Canon EOS' : 'Mock Cam'}</span>
+                </div>
+              )}
 
               {/* Theme Switcher Toggle (Dark / Day Mode) */}
               <div className="flex items-center bg-[#161F30] p-1 rounded-xl border border-gray-700/60">
@@ -1175,9 +1205,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         Welcome back, {currentUser?.name || 'Admin PhotoEZ'}!
                       </h3>
                       <p className="text-xs text-emerald-50 mt-0.5">
-                        {currentUser?.businessName || 'PhotoEZ Kiosk'} &bull;{' '}
-                        <strong>{photoSessions.length} sesi foto</strong> tercatat dan{' '}
-                        <strong>{templates.filter((t) => t.isActive !== false).length} template</strong> aktif.
+                        {currentUser?.role === 'SUPER_ADMIN' ? (
+                          <>
+                            {currentUser.businessName || 'PhotoEZ HQ'} &bull;{' '}
+                            <strong>{superAdminSummary.totalTenants} tenant</strong> terdaftar &amp;{' '}
+                            <strong>{photoSessions.length} sesi foto</strong> di galeri.
+                          </>
+                        ) : (
+                          <>
+                            {currentUser?.businessName || 'PhotoEZ Kiosk'} &bull;{' '}
+                            <strong>{photoSessions.length} sesi foto</strong> tercatat dan{' '}
+                            <strong>{templates.filter((t) => t.isActive !== false).length} template</strong> aktif.
+                          </>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -1217,6 +1257,81 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
 
                 {/* 4 Invenza KPI Stat Cards */}
+                {currentUser?.role === 'SUPER_ADMIN' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl shadow-sm">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-[#22B573] flex items-center justify-center">
+                          <Shield className="w-5 h-5" />
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-[#22B573] text-[11px] font-bold">
+                          SaaS
+                        </span>
+                      </div>
+                      <div className="text-2xl font-black text-white font-mono">
+                        {superAdminSummary.totalTenants} Tenant
+                      </div>
+                      <div className="text-xs text-gray-400 mt-0.5">Total Tenant Terdaftar</div>
+                      <div className="w-full h-1.5 bg-gray-800 rounded-full mt-3 overflow-hidden">
+                        <div className="h-full bg-[#22B573] rounded-full" style={{ width: '80%' }} />
+                      </div>
+                    </div>
+
+                    <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl shadow-sm">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center">
+                          <CheckCircle2 className="w-5 h-5" />
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-500 text-[11px] font-bold">
+                          Aktif
+                        </span>
+                      </div>
+                      <div className="text-2xl font-black text-white font-mono">
+                        {superAdminSummary.activeTenants} Tenant
+                      </div>
+                      <div className="text-xs text-gray-400 mt-0.5">Langganan Aktif / Trial</div>
+                      <div className="w-full h-1.5 bg-gray-800 rounded-full mt-3 overflow-hidden">
+                        <div className="h-full bg-blue-500 rounded-full" style={{ width: '70%' }} />
+                      </div>
+                    </div>
+
+                    <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl shadow-sm">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+                          <KeyRound className="w-5 h-5" />
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500 text-[11px] font-bold">
+                          Lisensi
+                        </span>
+                      </div>
+                      <div className="text-2xl font-black text-white font-mono">
+                        {superAdminSummary.boundDevices} / {superAdminSummary.totalLicenses}
+                      </div>
+                      <div className="text-xs text-gray-400 mt-0.5">Mesin Terpasang / Total Key</div>
+                      <div className="w-full h-1.5 bg-gray-800 rounded-full mt-3 overflow-hidden">
+                        <div className="h-full bg-amber-500 rounded-full" style={{ width: '60%' }} />
+                      </div>
+                    </div>
+
+                    <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl shadow-sm">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center">
+                          <Images className="w-5 h-5" />
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-500 text-[11px] font-bold">
+                          Galeri
+                        </span>
+                      </div>
+                      <div className="text-2xl font-black text-white font-mono">
+                        {photoSessions.length} Sesi
+                      </div>
+                      <div className="text-xs text-gray-400 mt-0.5">Total Foto di Galeri</div>
+                      <div className="w-full h-1.5 bg-gray-800 rounded-full mt-3 overflow-hidden">
+                        <div className="h-full bg-purple-500 rounded-full" style={{ width: '75%' }} />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="p-5 bg-[#111827] border border-gray-800/80 rounded-2xl shadow-sm">
                     <div className="flex items-center justify-between mb-3">
@@ -1292,6 +1407,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
                 </div>
+                )}
 
                 {/* Quick Controls Section (Tenant / Local Operator Only) */}
                 {currentUser?.role !== 'SUPER_ADMIN' && (
