@@ -272,6 +272,7 @@ class AdminDashboardController extends Controller
         ]);
 
         $path = $request->file('template_file')->store("tenants/{$user->tenant_id}/templates", 'public');
+        self::convertChromaKeyToTransparent(Storage::disk('public')->path($path));
 
         StripTemplate::create([
             'tenant_id' => $user->tenant_id,
@@ -561,5 +562,43 @@ class AdminDashboardController extends Controller
 
         return redirect()->route('admin.dashboard', ['tab' => 'pin'])
             ->with('success', 'PIN akun Anda berhasil diperbarui.');
+    }
+
+    public static function convertChromaKeyToTransparent(string $absolutePngPath): void
+    {
+        if (! function_exists('imagecreatefrompng') || ! is_file($absolutePngPath)) {
+            return;
+        }
+
+        $img = @imagecreatefrompng($absolutePngPath);
+        if (! $img) {
+            return;
+        }
+
+        if (function_exists('imagepalettetotruecolor')) {
+            @imagepalettetotruecolor($img);
+        }
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+
+        $width = imagesx($img);
+        $height = imagesy($img);
+        $transparent = imagecolorallocatealpha($img, 0, 0, 0, 127);
+
+        for ($y = 0; $y < $height; $y++) {
+            for ($x = 0; $x < $width; $x++) {
+                $rgba = imagecolorat($img, $x, $y);
+                $r = ($rgba >> 16) & 0xFF;
+                $g = ($rgba >> 8) & 0xFF;
+                $b = $rgba & 0xFF;
+
+                if ($g > 120 && ($g - $r) > 40 && ($g - $b) > 40) {
+                    imagesetpixel($img, $x, $y, $transparent);
+                }
+            }
+        }
+
+        imagepng($img, $absolutePngPath, 6);
+        imagedestroy($img);
     }
 }
