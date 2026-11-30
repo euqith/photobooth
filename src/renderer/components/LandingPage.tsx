@@ -50,140 +50,130 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       className="min-h-screen bg-[#F5F6F7] text-[#2B2E33] selection:bg-[#2B2E33] selection:text-white overflow-x-hidden"
       style={{ fontFamily: "'Poppins', sans-serif" }}
     >
-      {/* ================= HEADER NAVIGATION (Shooote Light Editorial) ================= */}
-      <header className="sticky top-0 z-50 bg-[#F5F6F7]/90 backdrop-blur-md border-b border-black/5">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-          <PhotoEzLogo variant="dark" size="md" showTagline />
+      {/* ================= HEADER NAVIGATION (Shooote Seamless & Borderless) ================= */}
+      <header className="w-full bg-transparent pt-6 pb-2 relative z-40">
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 flex items-center justify-between">
+          {/* Left: Brand Logo */}
+          <PhotoEzLogo variant="dark" size="md" />
 
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-[#51575E]">
-            <a href="#about" className="hover:text-[#111111] transition-colors">
-              About
-            </a>
-            <a href="#portfolio" className="hover:text-[#111111] transition-colors">
-              Works
-            </a>
-            <a href="#service" className="hover:text-[#111111] transition-colors">
-              Services
-            </a>
-            <a href="#pricing" className="hover:text-[#111111] transition-colors">
-              Pricing
-            </a>
-            <a href="#faq" className="hover:text-[#111111] transition-colors">
-              Helpdesk
-            </a>
-          </nav>
+          {/* Center: Editorial Subtitle (Shooote Signature) */}
+          <div
+            className="hidden md:block text-center text-xs italic text-[#2B2E33] leading-snug"
+            style={{ fontFamily: "'Newsreader', serif" }}
+          >
+            <div>DSLR Photobooth &amp; SaaS</div>
+            <div>Ready for Events &amp; Studios</div>
+          </div>
 
-          <div className="flex items-center gap-3">
+          {/* Right: Only Home & Login/Register */}
+          <nav className="flex items-center gap-6 text-xs font-semibold text-[#2B2E33]">
+            <a href="#" className="hover:text-[#22B573] transition-colors">
+              Home
+            </a>
             {currentUser ? (
               <>
                 <button
-                  onClick={onOpenAdmin}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+                  onClick={() => onOpenAuth('register')}
+                  className="underline underline-offset-4 hover:text-[#22B573] transition-colors cursor-pointer italic"
+                  style={{ fontFamily: "'Newsreader', serif" }}
                 >
-                  <span>Dashboard Admin</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  Daftar
+                </button>
+                <button
+                  onClick={onOpenAdmin}
+                  className="hover:text-[#22B573] transition-colors cursor-pointer"
+                >
+                  Admin
                 </button>
                 <button
                   onClick={onLogout}
-                  className="p-2.5 rounded-full bg-white hover:bg-rose-50 text-[#51575E] hover:text-rose-600 border border-black/10 transition-all cursor-pointer"
+                  className="text-rose-600 hover:text-rose-700 transition-colors cursor-pointer"
                   title="Logout"
                 >
-                  <LogOut className="w-4 h-4" />
+                  Logout
                 </button>
               </>
             ) : (
               <>
                 <button
                   onClick={() => onOpenAuth('login')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[#2B2E33]/20 text-xs font-bold text-[#2B2E33] hover:bg-[#2B2E33] hover:text-white transition-all cursor-pointer"
+                  className="hover:text-[#22B573] transition-colors cursor-pointer"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Masuk</span>
+                  Login
                 </button>
                 <button
                   onClick={() => onOpenAuth('register')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+                  className="underline underline-offset-4 hover:text-[#22B573] transition-colors cursor-pointer italic"
+                  style={{ fontFamily: "'Newsreader', serif" }}
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Daftar</span>
+                  Register
                 </button>
               </>
             )}
-          </div>
+          </nav>
         </div>
       </header>
 
       {/* ================= 1. HERO STATIC SECTION (Shooote Signature Hero) ================= */}
-      <section className="relative pt-10 pb-0 overflow-hidden bg-[#F5F6F7]">
-        <div className="max-w-7xl mx-auto px-6 relative">
-          {/* Decorative Lines from Shooote */}
+      <section className="relative pt-6 pb-10 overflow-hidden bg-[#F5F6F7]">
+        <div className="max-w-[1400px] mx-auto px-6 relative flex flex-col items-center justify-center min-h-[520px] sm:min-h-[640px]">
+          {/* Corner Viewfinder Lines from Shooote */}
           <img
             src="/shooote-assets/line-1.svg"
             alt=""
-            className="hidden lg:block absolute top-8 left-12 w-24 opacity-60 pointer-events-none"
+            className="hidden lg:block absolute top-6 left-10 w-6 opacity-80 pointer-events-none"
           />
           <img
             src="/shooote-assets/line-2.svg"
             alt=""
-            className="hidden lg:block absolute top-24 right-16 w-24 opacity-60 pointer-events-none"
+            className="hidden lg:block absolute top-6 right-10 w-6 opacity-80 pointer-events-none"
           />
           <img
             src="/shooote-assets/line-3.svg"
             alt=""
-            className="hidden lg:block absolute bottom-32 left-20 w-20 opacity-60 pointer-events-none"
+            className="hidden lg:block absolute bottom-10 left-10 w-6 opacity-80 pointer-events-none"
           />
           <img
             src="/shooote-assets/line-4.svg"
             alt=""
-            className="hidden lg:block absolute bottom-24 right-20 w-20 opacity-60 pointer-events-none"
+            className="hidden lg:block absolute bottom-10 right-10 w-6 opacity-80 pointer-events-none"
           />
 
-          <div className="flex flex-col items-center text-center relative z-10">
-            <h1
-              className="text-[110px] sm:text-[180px] lg:text-[260px] leading-[0.82] tracking-tight uppercase text-[#2B2E33] select-none"
-              style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+          {/* Giant Full-Width PHOTOEZ Text Behind Portrait */}
+          <h1
+            className="w-full text-center text-[21vw] sm:text-[20vw] lg:text-[280px] leading-[0.82] tracking-tight uppercase text-[#2B2E33] select-none z-10 pointer-events-none"
+            style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+          >
+            PHOTOEZ
+          </h1>
+
+          {/* Hero Portrait Layered Over Giant Text */}
+          <div className="relative -mt-[14vw] sm:-mt-[13vw] lg:-mt-[180px] z-20 w-[260px] sm:w-[340px] lg:w-[400px] mx-auto">
+            <img
+              src="/shooote-assets/hero/image-1.png"
+              alt="PhotoEZ DSLR Photobooth"
+              className="w-full h-auto object-contain"
+            />
+          </div>
+
+          {/* CTA Bridge */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 z-30">
+            <button
+              onClick={() => onOpenAuth('register')}
+              className="px-8 py-3.5 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white font-bold text-xs flex items-center gap-2 shadow-lg transition-all cursor-pointer"
             >
-              PhotoEZ
-            </h1>
-
-            {/* Hero Portrait Overlay */}
-            <div className="relative -mt-10 sm:-mt-20 lg:-mt-28 z-20 max-w-md sm:max-w-lg mx-auto">
-              <img
-                src="/shooote-assets/hero/image-1.png"
-                alt="PhotoEZ DSLR Photobooth"
-                className="w-full h-auto object-contain drop-shadow-2xl"
-              />
-            </div>
-
-            {/* Quick CTA Bridge to Login & Register */}
-            <div className="mt-6 mb-12 flex flex-wrap items-center justify-center gap-3 z-30">
-              {currentUser ? (
-                <button
-                  onClick={onOpenAdmin}
-                  className="px-8 py-4 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white font-bold text-sm flex items-center gap-2 shadow-xl transition-all cursor-pointer"
-                >
-                  <span>Buka Dashboard Admin</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              ) : (
-                <>
-                  <button
-                    onClick={() => onOpenAuth('register')}
-                    className="px-8 py-4 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white font-bold text-sm flex items-center gap-2 shadow-xl transition-all cursor-pointer"
-                  >
-                    <span>Daftar &amp; Mulai Trial</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => onOpenAuth('login')}
-                    className="px-8 py-4 rounded-full bg-white hover:bg-gray-100 text-[#2B2E33] border border-black/15 font-bold text-sm flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>Masuk Portal</span>
-                  </button>
-                </>
-              )}
-            </div>
+              <span>Daftar</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            {!currentUser && (
+              <button
+                onClick={() => onOpenAuth('login')}
+                className="px-8 py-3.5 rounded-full bg-white hover:bg-gray-100 text-[#2B2E33] border border-black/15 font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Masuk</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
