@@ -281,11 +281,23 @@
                         {{ $t->plan_name }} • Max {{ $t->max_devices }} mesin • Exp: {{ $t->subscription_expires_at?->format('d M Y') ?? '-' }}
                       </div>
                     </td>
-                    <td class="p-4 space-y-1">
+                    <td class="p-4 space-y-1.5">
                       @foreach ($t->devices as $dev)
-                        <div class="font-mono text-[11px] flex items-center gap-2">
+                        <div class="font-mono text-[11px] flex flex-wrap items-center gap-1.5">
                           <span class="text-emerald-400 font-bold">{{ $dev->license_key }}</span>
+                          <button type="button" onclick="copyKey('{{ $dev->license_key }}', this)"
+                            class="px-2 py-0.5 rounded bg-gray-700/60 hover:bg-gray-600 text-gray-200 font-sans text-[10px] font-bold cursor-pointer">
+                            Copy
+                          </button>
                           <span class="adm-muted text-gray-500">{{ $dev->machine_fingerprint ? '(Bound)' : '(Bebas)' }}</span>
+                          @if ($dev->machine_fingerprint)
+                            <form method="POST" action="{{ route('admin.devices.reset', $dev) }}" class="inline">
+                              @csrf
+                              <button type="submit" class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 font-sans text-[10px] font-bold cursor-pointer">
+                                Unbind
+                              </button>
+                            </form>
+                          @endif
                         </div>
                       @endforeach
                       <form method="POST" action="{{ route('admin.devices.generate') }}" class="pt-1">
@@ -340,6 +352,10 @@
                 <div>
                   <div class="flex items-center gap-2">
                     <span class="font-mono text-sm font-extrabold text-emerald-400">{{ $dev->license_key }}</span>
+                    <button type="button" onclick="copyKey('{{ $dev->license_key }}', this)"
+                      class="px-2 py-0.5 rounded bg-gray-700/60 hover:bg-gray-600 text-gray-200 text-[10px] font-bold cursor-pointer">
+                      Copy
+                    </button>
                     <span class="px-2 py-0.5 rounded text-[10px] font-bold {{ $dev->is_active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400' }}">
                       {{ $dev->is_active ? 'Aktif' : 'Nonaktif' }}
                     </span>
@@ -355,7 +371,7 @@
                       <form method="POST" action="{{ route('admin.devices.reset', $dev) }}">
                         @csrf
                         <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[11px] font-bold cursor-pointer">
-                          Reset PC
+                          Unbind
                         </button>
                       </form>
                     @endif
@@ -900,6 +916,30 @@
       applyTheme(next);
     }
     applyTheme(localStorage.getItem('photoez_admin_theme') || 'dark');
+
+    function copyKey(text, btn) {
+      const done = () => {
+        const prev = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = prev; }, 1500);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, done) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+      done();
+    }
   </script>
 </body>
 </html>
