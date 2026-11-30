@@ -5,7 +5,8 @@ import fs from 'fs';
 import sharp from 'sharp';
 
 if (ffmpegStatic) {
-  ffmpeg.setFfmpegPath(ffmpegStatic);
+  const unpackedFfmpeg = ffmpegStatic.replace('app.asar', 'app.asar.unpacked');
+  ffmpeg.setFfmpegPath(unpackedFfmpeg);
 }
 
 export interface BoomerangResult {
