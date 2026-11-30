@@ -6,3 +6,4 @@ output/
 elementtemplate*
 elementtemplate (dont push to git)/
 .env
+public/shooote-assets/

@@ -1,19 +1,11 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
-  Camera,
   Check,
   ChevronDown,
-  CreditCard,
-  KeyRound,
   LogIn,
   LogOut,
-  Monitor,
-  Printer,
-  ShieldCheck,
-  Sparkles,
   UserPlus,
-  Zap,
 } from 'lucide-react';
 import { PhotoEzLogo } from './PhotoEzLogo';
 import { UserAccount } from '../../shared/types';
@@ -41,7 +33,7 @@ const FAQS = [
   },
   {
     q: 'Bagaimana jika lokasi acara wedding memiliki sinyal internet buruk / offline?',
-    a: 'PhotoEZ memiliki fitur 72-Hour Offline Grace Period. Selama lisensi valid saat terakhir terhubung, mesin Kiosk tetap dapat memotret, mencetak, dan membagikan QR Wi-Fi lokal tanpa terganggu internet.',
+    a: 'PhotoEZ memiliki fitur 72-Hour Offline Grace Period. Selama lisensi valid saat terakhir terhubung, mesin Kiosk tetap dapat memotret, mencetak, dan membagikan QR secara aman tanpa terganggu internet.',
   },
 ];
 
@@ -49,33 +41,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   currentUser,
   onOpenAuth,
   onOpenAdmin,
-  onOpenKiosk,
   onLogout,
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
     <div
-      className="min-h-screen bg-[#0D0E12] text-white selection:bg-[#22B573] selection:text-white overflow-x-hidden"
+      className="min-h-screen bg-[#F5F6F7] text-[#2B2E33] selection:bg-[#2B2E33] selection:text-white overflow-x-hidden"
       style={{ fontFamily: "'Poppins', sans-serif" }}
     >
-      {/* ================= NAVIGATION HEADER (Shooote Inspired) ================= */}
-      <header className="sticky top-0 z-50 bg-[#0D0E12]/90 backdrop-blur-md border-b border-white/10">
+      {/* ================= HEADER NAVIGATION (Shooote Light Editorial) ================= */}
+      <header className="sticky top-0 z-50 bg-[#F5F6F7]/90 backdrop-blur-md border-b border-black/5">
         <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-          <PhotoEzLogo variant="light" size="md" showTagline />
+          <PhotoEzLogo variant="dark" size="md" showTagline />
 
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-gray-300">
-            <a href="#about" className="hover:text-[#22B573] transition-colors">
-              Tentang
+          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-[#51575E]">
+            <a href="#about" className="hover:text-[#111111] transition-colors">
+              About
             </a>
-            <a href="#works" className="hover:text-[#22B573] transition-colors">
-              Fitur & Karya
+            <a href="#portfolio" className="hover:text-[#111111] transition-colors">
+              Works
             </a>
-            <a href="#pricing" className="hover:text-[#22B573] transition-colors">
-              Paket Langganan
+            <a href="#service" className="hover:text-[#111111] transition-colors">
+              Services
             </a>
-            <a href="#faq" className="hover:text-[#22B573] transition-colors">
-              FAQ
+            <a href="#pricing" className="hover:text-[#111111] transition-colors">
+              Pricing
+            </a>
+            <a href="#faq" className="hover:text-[#111111] transition-colors">
+              Helpdesk
             </a>
           </nav>
 
@@ -84,14 +78,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <>
                 <button
                   onClick={onOpenAdmin}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white text-xs font-bold shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white text-xs font-bold shadow-md transition-all cursor-pointer"
                 >
                   <span>Dashboard Admin</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={onLogout}
-                  className="p-2.5 rounded-full bg-white/5 hover:bg-rose-500/20 text-gray-300 hover:text-rose-400 border border-white/10 transition-all cursor-pointer"
+                  className="p-2.5 rounded-full bg-white hover:bg-rose-50 text-[#51575E] hover:text-rose-600 border border-black/10 transition-all cursor-pointer"
                   title="Logout"
                 >
                   <LogOut className="w-4 h-4" />
@@ -101,17 +95,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <>
                 <button
                   onClick={() => onOpenAuth('login')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-white/15 text-xs font-bold text-white hover:border-[#22B573] hover:text-[#22B573] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-[#2B2E33]/20 text-xs font-bold text-[#2B2E33] hover:bg-[#2B2E33] hover:text-white transition-all cursor-pointer"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Masuk</span>
                 </button>
                 <button
                   onClick={() => onOpenAuth('register')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white text-xs font-bold shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white text-xs font-bold shadow-md transition-all cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>Daftar Sekarang</span>
+                  <span>Daftar</span>
                 </button>
               </>
             )}
@@ -119,45 +113,54 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </header>
 
-      {/* ================= HERO STATIC SECTION (Shooote Inspired) ================= */}
-      <section className="relative pt-14 pb-24 lg:pt-20 lg:pb-32 overflow-hidden">
-        {/* Subtle decorative lines inspired by Shooote hero */}
-        <div className="absolute inset-0 pointer-events-none opacity-15">
-          <div className="absolute top-12 left-10 w-64 h-px bg-gradient-to-r from-[#22B573] to-transparent" />
-          <div className="absolute bottom-24 right-10 w-96 h-px bg-gradient-to-l from-[#22B573] to-transparent" />
-          <div className="absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full bg-[#22B573]/20 blur-[140px]" />
-        </div>
+      {/* ================= 1. HERO STATIC SECTION (Shooote Signature Hero) ================= */}
+      <section className="relative pt-10 pb-0 overflow-hidden bg-[#F5F6F7]">
+        <div className="max-w-7xl mx-auto px-6 relative">
+          {/* Decorative Lines from Shooote */}
+          <img
+            src="/shooote-assets/line-1.svg"
+            alt=""
+            className="hidden lg:block absolute top-8 left-12 w-24 opacity-60 pointer-events-none"
+          />
+          <img
+            src="/shooote-assets/line-2.svg"
+            alt=""
+            className="hidden lg:block absolute top-24 right-16 w-24 opacity-60 pointer-events-none"
+          />
+          <img
+            src="/shooote-assets/line-3.svg"
+            alt=""
+            className="hidden lg:block absolute bottom-32 left-20 w-20 opacity-60 pointer-events-none"
+          />
+          <img
+            src="/shooote-assets/line-4.svg"
+            alt=""
+            className="hidden lg:block absolute bottom-24 right-20 w-20 opacity-60 pointer-events-none"
+          />
 
-        <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center relative z-10">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-[#22B573] text-xs font-semibold tracking-wide">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>PhotoEZ v2.0 — Next-Gen Photobooth SaaS</span>
-            </div>
-
+          <div className="flex flex-col items-center text-center relative z-10">
             <h1
-              className="text-6xl sm:text-7xl lg:text-[96px] leading-[0.92] tracking-tight uppercase text-white"
+              className="text-[110px] sm:text-[180px] lg:text-[260px] leading-[0.82] tracking-tight uppercase text-[#2B2E33] select-none"
               style={{ fontFamily: "'Bebas Neue', sans-serif" }}
             >
-              Shoot. Print.{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#22B573] to-teal-300">
-                Monetize.
-              </span>
+              Shoot
             </h1>
 
-            <p
-              className="text-xl sm:text-2xl text-gray-300 leading-relaxed max-w-2xl italic"
-              style={{ fontFamily: "'Newsreader', serif" }}
-            >
-              Platform software DSLR photobooth profesional dengan sistem pembayaran QRIS otomatis,
-              cetak strip 4R instan, dan kendali lisensi SaaS multi-mesin.
-            </p>
+            {/* Hero Portrait Overlay */}
+            <div className="relative -mt-10 sm:-mt-20 lg:-mt-28 z-20 max-w-md sm:max-w-lg mx-auto">
+              <img
+                src="/shooote-assets/hero/image-1.png"
+                alt="PhotoEZ DSLR Photobooth"
+                className="w-full h-auto object-contain drop-shadow-2xl"
+              />
+            </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-3">
+            {/* Quick CTA Bridge to Login & Register */}
+            <div className="mt-6 mb-12 flex flex-wrap items-center justify-center gap-3 z-30">
               {currentUser ? (
                 <button
                   onClick={onOpenAdmin}
-                  className="px-7 py-4 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-sm flex items-center gap-2.5 shadow-xl shadow-emerald-500/25 transition-all cursor-pointer active:scale-95"
+                  className="px-8 py-4 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white font-bold text-sm flex items-center gap-2 shadow-xl transition-all cursor-pointer"
                 >
                   <span>Buka Dashboard Admin</span>
                   <ArrowRight className="w-4 h-4" />
@@ -166,302 +169,430 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <>
                   <button
                     onClick={() => onOpenAuth('register')}
-                    className="px-7 py-4 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-sm flex items-center gap-2.5 shadow-xl shadow-emerald-500/25 transition-all cursor-pointer active:scale-95"
+                    className="px-8 py-4 rounded-full bg-[#2B2E33] hover:bg-[#111111] text-white font-bold text-sm flex items-center gap-2 shadow-xl transition-all cursor-pointer"
                   >
                     <span>Daftar &amp; Mulai Trial</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => onOpenAuth('login')}
-                    className="px-7 py-4 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-white font-semibold text-sm flex items-center gap-2.5 transition-all cursor-pointer"
+                    className="px-8 py-4 rounded-full bg-white hover:bg-gray-100 text-[#2B2E33] border border-black/15 font-bold text-sm flex items-center gap-2 shadow-sm transition-all cursor-pointer"
                   >
-                    <LogIn className="w-4 h-4 text-[#22B573]" />
-                    <span>Masuk ke Portal</span>
+                    <LogIn className="w-4 h-4" />
+                    <span>Masuk Portal</span>
                   </button>
                 </>
               )}
             </div>
-
-            <div className="grid grid-cols-3 gap-6 pt-8 border-t border-white/10 max-w-lg">
-              <div>
-                <div className="text-3xl font-bold text-white" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-                  &lt; 40ms
-                </div>
-                <div className="text-xs text-gray-400">Live View Latency</div>
-              </div>
-              <div>
-                <div className="text-3xl font-bold text-[#22B573]" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-                  72 JAM
-                </div>
-                <div className="text-xs text-gray-400">Offline Grace Mode</div>
-              </div>
-              <div>
-                <div className="text-3xl font-bold text-white" style={{ fontFamily: "'Bebas Neue', sans-serif" }}>
-                  2-STRIP
-                </div>
-                <div className="text-xs text-gray-400">Auto-Cut 4R Print</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Hero Visual Collage */}
-          <div className="lg:col-span-5 relative">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-4 mt-8">
-                <div className="rounded-2xl overflow-hidden border border-white/15 bg-[#161820] p-2 shadow-2xl transform -rotate-2 hover:rotate-0 transition-transform duration-500">
-                  <img
-                    src="/template/1.png"
-                    alt="Template Photobooth 1"
-                    className="w-full h-64 object-cover rounded-xl"
-                  />
-                </div>
-                <div className="rounded-2xl bg-[#161820] border border-white/10 p-4 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#22B573]/20 text-[#22B573] flex items-center justify-center shrink-0">
-                    <CreditCard className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-white">Midtrans QRIS</div>
-                    <div className="text-[11px] text-gray-400">Verifikasi Otomatis</div>
-                  </div>
-                </div>
-              </div>
-              <div className="space-y-4">
-                <div className="rounded-2xl bg-[#161820] border border-white/10 p-4 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-                    <KeyRound className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-white">Device Pairing Key</div>
-                    <div className="text-[11px] text-gray-400">Hardware Bound</div>
-                  </div>
-                </div>
-                <div className="rounded-2xl overflow-hidden border border-white/15 bg-[#161820] p-2 shadow-2xl transform rotate-2 hover:rotate-0 transition-transform duration-500">
-                  <img
-                    src="/template/4.png"
-                    alt="Template Photobooth 4"
-                    className="w-full h-72 object-cover rounded-xl"
-                  />
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       </section>
 
-      {/* ================= ABOUT EDITORIAL SECTION (Shooote Inspired) ================= */}
-      <section id="about" className="py-20 bg-[#12141B] border-y border-white/5">
-        <div className="max-w-5xl mx-auto px-6 text-center space-y-6">
-          <span className="text-xs uppercase tracking-[0.25em] text-[#22B573] font-bold">
-            Mengapa PhotoEZ
-          </span>
+      {/* ================= 2. ABOUT EDITORIAL SECTION ================= */}
+      <section id="about" className="py-20 bg-[#F5F6F7] border-t border-black/5">
+        <div className="max-w-5xl mx-auto px-6 text-center">
           <h2
-            className="text-3xl sm:text-5xl font-normal text-white leading-snug"
+            className="text-3xl sm:text-5xl font-normal text-[#2B2E33] leading-snug"
             style={{ fontFamily: "'Newsreader', serif" }}
           >
-            Kami membantu pemilik usaha photobooth mengabadikan momen berharga — dengan kendali penuh
-            atas <span className="italic text-[#22B573]">kamera DSLR, transaksi QRIS, cetak kilat</span>, dan
-            manajemen penyewaan mesin dalam satu ekosistem.
+            Kami membantu bisnis photobooth mengabadikan momen berharga, menghadirkan sistem{' '}
+            <span className="italic text-[#22B573]">tethering DSLR, pembayaran QRIS</span>, dan kontrol
+            lisensi SaaS yang autentik serta profesional.
           </h2>
         </div>
       </section>
 
-      {/* ================= PORTFOLIO & FEATURES GRID (Shooote Inspired) ================= */}
-      <section id="works" className="py-24 max-w-7xl mx-auto px-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-12 gap-4">
-          <div>
-            <span className="text-xs uppercase tracking-[0.2em] text-[#22B573] font-bold">
-              Kapabilitas Sistem
-            </span>
+      {/* ================= 3. PORTFOLIO SECTION: Works (4) ================= */}
+      <section id="portfolio" className="py-20 bg-[#F5F6F7]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="mb-12">
             <h2
-              className="text-5xl sm:text-6xl text-white mt-2"
+              className="text-6xl sm:text-7xl text-[#2B2E33] uppercase"
               style={{ fontFamily: "'Bebas Neue', sans-serif" }}
             >
-              Works &amp; Architecture <span className="text-[#22B573]">(4)</span>
+              Works <span className="text-[#6D7177]">(4)</span>
             </h2>
           </div>
-          <p className="text-sm text-gray-400 max-w-md">
-            Dirancang khusus untuk PC Windows Touchscreen &amp; macOS dengan performa tinggi untuk event non-stop.
-          </p>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-          {/* Card 1 (4 cols) */}
-          <div className="md:col-span-5 group rounded-3xl bg-[#161820] border border-white/10 overflow-hidden hover:border-[#22B573]/50 transition-all">
-            <div className="h-64 overflow-hidden relative bg-black">
-              <img
-                src="/template/12.png"
-                alt="Chroma-Key Engine"
-                className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-700"
-              />
-              <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-black/70 backdrop-blur text-xs font-semibold text-[#22B573] border border-[#22B573]/30">
-                Template Engine
-              </span>
-            </div>
-            <div className="p-6">
-              <h3 className="text-xl font-bold text-white">Auto Chroma-Key &amp; Dual-Strip</h3>
-              <p className="text-sm text-gray-400 mt-2">
-                Deteksi slot hijau otomatis, dukung stiker menumpuk di depan foto, serta opsi cetak strip kiri/kanan.
-              </p>
-            </div>
-          </div>
-
-          {/* Card 2 (7 cols) */}
-          <div className="md:col-span-7 group rounded-3xl bg-[#161820] border border-white/10 overflow-hidden hover:border-[#22B573]/50 transition-all">
-            <div className="h-64 bg-gradient-to-br from-[#173a67] to-[#1d5b78] p-8 flex items-center justify-between relative overflow-hidden">
-              <div className="max-w-sm z-10">
-                <span className="px-3 py-1 rounded-full bg-white/15 text-white text-xs font-semibold">
-                  Monetisasi Otomatis
-                </span>
-                <h3 className="text-2xl font-bold text-white mt-4">Midtrans QRIS &amp; Voucher</h3>
-                <p className="text-sm text-blue-100 mt-2">
-                  Terima pembayaran GoPay, OVO, DANA, ShopeePay, BCA, Mandiri, dan BNI secara instan tanpa kasir.
-                </p>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+            {/* Card 1 (4 cols) */}
+            <div className="md:col-span-4 group relative rounded-3xl overflow-hidden bg-white shadow-sm border border-black/5">
+              <div className="h-80 overflow-hidden">
+                <img
+                  src="/shooote-assets/portfolio/image-1.jpg"
+                  alt="Eternal Vows"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
               </div>
-              <CreditCard className="w-32 h-32 text-white/15 shrink-0" />
-            </div>
-            <div className="p-6 flex items-center justify-between">
-              <span className="text-xs text-gray-400">Verifikasi Polling + Webhook Real-Time</span>
-              <span className="text-xs font-bold text-[#22B573]">Ready for Production</span>
-            </div>
-          </div>
-
-          {/* Card 3 (7 cols) */}
-          <div className="md:col-span-7 group rounded-3xl bg-[#161820] border border-white/10 p-8 flex flex-col justify-between hover:border-[#22B573]/50 transition-all">
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-2xl bg-[#22B573]/15 text-[#22B573] flex items-center justify-center">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <span className="px-3 py-1 rounded-full bg-white/5 text-xs font-semibold text-gray-300">
-                Multi-Tenant SaaS
+              <span className="absolute top-4 left-4 px-3.5 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-[#2B2E33]">
+                Weddings
               </span>
-            </div>
-            <div className="mt-8">
-              <h3 className="text-2xl font-bold text-white">Device Pairing Key &amp; Remote Kill-Switch</h3>
-              <p className="text-sm text-gray-400 mt-2 leading-relaxed">
-                Owner/Developer dapat memantau seluruh penyewa (Tenant), mengatur durasi berlangganan (1 hari hingga
-                Lifetime), membekukan (Freeze) masa aktif saat low-season, dan mengunci mesin secara jarak jauh.
-              </p>
-            </div>
-          </div>
-
-          {/* Card 4 (5 cols) */}
-          <div className="md:col-span-5 group rounded-3xl bg-[#161820] border border-white/10 p-8 flex flex-col justify-between hover:border-[#22B573]/50 transition-all">
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-2xl bg-blue-500/15 text-blue-400 flex items-center justify-center">
-                <Printer className="w-6 h-6" />
+              <div className="p-6">
+                <h3 className="text-xl font-bold text-[#2B2E33]">Eternal Vows</h3>
+                <p className="text-xs text-[#6D7177] mt-1">Timeless wedding emotions &amp; instant 2-strip print.</p>
               </div>
-              <span className="px-3 py-1 rounded-full bg-white/5 text-xs font-semibold text-gray-300">
-                Silent Spooler
-              </span>
             </div>
-            <div className="mt-8">
-              <h3 className="text-2xl font-bold text-white">Cetak 4R &amp; Boomerang QR</h3>
-              <p className="text-sm text-gray-400 mt-2 leading-relaxed">
-                Cetak langsung tanpa dialog pop-up OS dan hasilkan video Boomerang MP4/GIF yang dapat diunduh tamu via QR.
-              </p>
+
+            {/* Card 2 (8 cols) */}
+            <div className="md:col-span-8 group relative rounded-3xl overflow-hidden bg-white shadow-sm border border-black/5">
+              <div className="h-80 overflow-hidden">
+                <img
+                  src="/shooote-assets/portfolio/image-2.jpg"
+                  alt="Golden Hour"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+              </div>
+              <span className="absolute top-4 left-4 px-3.5 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-[#2B2E33]">
+                Portraits
+              </span>
+              <div className="p-6">
+                <h3 className="text-xl font-bold text-[#2B2E33]">Golden Hour</h3>
+                <p className="text-xs text-[#6D7177] mt-1">Warm, natural portrait moments with Canon EOS DSLR.</p>
+              </div>
+            </div>
+
+            {/* Card 3 (8 cols) */}
+            <div className="md:col-span-8 group relative rounded-3xl overflow-hidden bg-white shadow-sm border border-black/5">
+              <div className="h-80 overflow-hidden">
+                <img
+                  src="/shooote-assets/portfolio/image-3.jpg"
+                  alt="City Life"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+              </div>
+              <span className="absolute top-4 left-4 px-3.5 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-[#2B2E33]">
+                Lifestyle
+              </span>
+              <div className="p-6">
+                <h3 className="text-xl font-bold text-[#2B2E33]">Self-Photo Studio</h3>
+                <p className="text-xs text-[#6D7177] mt-1">Self-service QRIS checkout &amp; automatic printing.</p>
+              </div>
+            </div>
+
+            {/* Card 4 (4 cols) */}
+            <div className="md:col-span-4 group relative rounded-3xl overflow-hidden bg-white shadow-sm border border-black/5">
+              <div className="h-80 overflow-hidden">
+                <img
+                  src="/shooote-assets/portfolio/image-4.jpg"
+                  alt="Corporate Events"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+              </div>
+              <span className="absolute top-4 left-4 px-3.5 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-[#2B2E33]">
+                Corporate
+              </span>
+              <div className="p-6">
+                <h3 className="text-xl font-bold text-[#2B2E33]">Gala &amp; Brand Events</h3>
+                <p className="text-xs text-[#6D7177] mt-1">Custom frame overlays &amp; instant digital QR sharing.</p>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ================= PRICING / SUBSCRIPTION PLANS ================= */}
-      <section id="pricing" className="py-24 bg-[#12141B] border-t border-white/5">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="text-center max-w-2xl mx-auto mb-16">
-            <span className="text-xs uppercase tracking-[0.2em] text-[#22B573] font-bold">
-              Paket Berlangganan
-            </span>
+      {/* ================= 4. SERVICE SECTION ("Capture Storytelling With Clients") ================= */}
+      <section id="service" className="py-24 bg-[#2B2E33] text-white relative overflow-hidden">
+        <div className="max-w-7xl mx-auto px-6 relative z-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-14">
+            <div>
+              <span className="text-sm italic text-gray-300" style={{ fontFamily: "'Newsreader', serif" }}>
+                Capture
+              </span>
+              <h2
+                className="text-6xl sm:text-8xl uppercase leading-none mt-1"
+                style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+              >
+                Storytelling
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-6">
+              <button
+                onClick={() => onOpenAuth(currentUser ? 'login' : 'register')}
+                className="inline-flex items-center gap-3 px-6 py-3 rounded-full bg-white text-[#2B2E33] hover:bg-[#22B573] hover:text-white font-bold text-xs transition-all cursor-pointer"
+              >
+                <img src="/shooote-assets/arrow.svg" alt="" className="w-4 h-4 invert-0" />
+                <span>{currentUser ? 'Buka Dashboard' : 'Mulai Sekarang'}</span>
+              </button>
+              <div className="text-right">
+                <span className="block text-xs text-gray-400 uppercase tracking-widest">With</span>
+                <span
+                  className="text-3xl uppercase"
+                  style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+                >
+                  PhotoEZ
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              {
+                img: '/shooote-assets/service/img-1.jpg',
+                title: 'Event Photobooth',
+                desc: 'Tethering DSLR ultra-stabil untuk event 6–12 jam nonstop.',
+              },
+              {
+                img: '/shooote-assets/service/img-2.jpg',
+                title: 'Auto Chroma-Key',
+                desc: 'Deteksi slot hijau & overlay stiker otomatis 1333x1999 px.',
+              },
+              {
+                img: '/shooote-assets/service/img-3.jpg',
+                title: 'QRIS & Voucher',
+                desc: 'Integrasi Midtrans QRIS dinamis serta kode promo fleksibel.',
+              },
+              {
+                img: '/shooote-assets/service/img-4.jpg',
+                title: 'SaaS Multi-Mesin',
+                desc: 'Kelola License Key, durasi sewa, freeze, dan omzet di Cloud.',
+              },
+            ].map((srv, i) => (
+              <div key={i} className="group rounded-2xl overflow-hidden bg-[#1F2226] border border-white/10">
+                <div className="h-56 overflow-hidden">
+                  <img
+                    src={srv.img}
+                    alt={srv.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                </div>
+                <div className="p-5">
+                  <h3 className="text-lg font-bold text-white">{srv.title}</h3>
+                  <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">{srv.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ================= 5. WHY CHOOSE SECTION & MARQUEE ================= */}
+      <section className="py-24 bg-[#F5F6F7] overflow-hidden">
+        <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-7 space-y-8">
             <h2
-              className="text-5xl sm:text-6xl text-white mt-2"
+              className="text-5xl sm:text-6xl text-[#2B2E33] uppercase"
               style={{ fontFamily: "'Bebas Neue', sans-serif" }}
             >
-              Fleksibel Untuk Setiap Skala Bisnis
+              Why PhotoEZ Stands Out
             </h2>
-            <p className="text-sm text-gray-400 mt-3">
-              Daftar akun sekarang untuk mendapatkan masa uji coba gratis, lalu hubungi Owner untuk aktivasi lisensi.
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              {[
+                {
+                  icon: '/shooote-assets/why-choose/icon-1.svg',
+                  bold: 'Creative',
+                  rest: 'Templates & Filters',
+                },
+                {
+                  icon: '/shooote-assets/why-choose/icon-2.svg',
+                  bold: 'Professional',
+                  rest: 'DSLR Quality',
+                },
+                {
+                  icon: '/shooote-assets/why-choose/icon-3.svg',
+                  bold: '72-Hour',
+                  rest: 'Offline Grace Period',
+                },
+                {
+                  icon: '/shooote-assets/why-choose/icon-4.svg',
+                  bold: 'Instant',
+                  rest: '4R Print & Boomerang',
+                },
+              ].map((item, idx) => (
+                <div
+                  key={idx}
+                  className="p-6 rounded-2xl bg-white border border-black/5 shadow-sm flex items-center gap-4"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-[#F5F6F7] flex items-center justify-center shrink-0">
+                    <img src={item.icon} alt="" className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm font-medium text-[#2B2E33]">
+                    <span className="font-bold text-[#22B573]">{item.bold}</span> {item.rest}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            <div className="rounded-3xl overflow-hidden shadow-xl border border-black/5">
+              <img
+                src="/shooote-assets/why-choose/image-1.jpg"
+                alt="Why Choose PhotoEZ"
+                className="w-full h-96 object-cover"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Scrolling Marquee Text */}
+        <div className="mt-20 border-y border-black/10 py-6 overflow-hidden whitespace-nowrap">
+          <div className="inline-flex items-center gap-12 animate-pulse">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <span
+                key={idx}
+                className="text-5xl sm:text-6xl uppercase tracking-wide text-[#2B2E33]/20"
+                style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+              >
+                Available Worldwide &bull; PhotoEZ SaaS &bull;
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ================= 6. TESTIMONIALS ("Quotes") ================= */}
+      <section className="py-20 bg-white border-t border-black/5">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="flex items-center gap-4 mb-12">
+            <img src="/shooote-assets/testimonial/shape.svg" alt="" className="w-10 h-10" />
+            <h2
+              className="text-5xl sm:text-6xl text-[#2B2E33] uppercase"
+              style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+            >
+              Quotes
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+            <div className="md:col-span-3 rounded-2xl bg-[#F5F6F7] overflow-hidden border border-black/5">
+              <img src="/shooote-assets/testimonial/image-1.jpg" alt="" className="w-full h-48 object-cover" />
+              <div className="p-5">
+                <p className="text-xs text-[#51575E] leading-relaxed">
+                  &ldquo;Stabil dipakai event seharian penuh, QRIS langsung masuk otomatis.&rdquo;
+                </p>
+                <div className="mt-3 text-xs font-bold text-[#2B2E33]">Parker T.</div>
+                <div className="text-[11px] text-[#6D7177]">Studio Owner</div>
+              </div>
+            </div>
+
+            <div className="md:col-span-6 rounded-2xl bg-[#2B2E33] text-white overflow-hidden flex flex-col justify-between p-8">
+              <img src="/shooote-assets/testimonial/shape-2.svg" alt="" className="w-8 h-8 opacity-70" />
+              <h3
+                className="text-2xl sm:text-3xl leading-snug my-6"
+                style={{ fontFamily: "'Newsreader', serif" }}
+              >
+                &ldquo;PhotoEZ memudahkan kami menyewakan mesin photobooth ke klien dengan sistem License Key dan
+                kontrol jarak jauh.&rdquo;
+              </h3>
+              <div className="flex items-center gap-3">
+                <img
+                  src="/shooote-assets/testimonial/image-2.jpg"
+                  alt=""
+                  className="w-10 h-10 rounded-full object-cover"
+                />
+                <div>
+                  <div className="text-xs font-bold">Mark T.</div>
+                  <div className="text-[11px] text-gray-400">Brand &amp; Vendor Owner</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="md:col-span-3 rounded-2xl bg-[#F5F6F7] overflow-hidden border border-black/5">
+              <img src="/shooote-assets/testimonial/image-3.jpg" alt="" className="w-full h-48 object-cover" />
+              <div className="p-5">
+                <p className="text-xs text-[#51575E] leading-relaxed">
+                  &ldquo;Cetak 2-strip cepat dan hasil QR download langsung diterima tamu.&rdquo;
+                </p>
+                <div className="mt-3 text-xs font-bold text-[#2B2E33]">Daniel K.</div>
+                <div className="text-[11px] text-[#6D7177]">Event Manager</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================= 7. PRICING PLANS (Bridge to Register/Login) ================= */}
+      <section id="pricing" className="py-24 bg-[#F5F6F7] border-t border-black/5">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center max-w-2xl mx-auto mb-14">
+            <span className="text-xs uppercase tracking-[0.2em] text-[#22B573] font-bold">
+              Subscription Plans
+            </span>
+            <h2
+              className="text-5xl sm:text-6xl text-[#2B2E33] uppercase mt-2"
+              style={{ fontFamily: "'Bebas Neue', sans-serif" }}
+            >
+              Pilih Paket Sesuai Kebutuhan
+            </h2>
+            <p className="text-xs text-[#6D7177] mt-2">
+              Daftar akun gratis untuk uji coba 3 hari, dapatkan License Key, dan hubungkan ke PC Photobooth Anda.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {/* Plan 1 */}
-            <div className="rounded-3xl bg-[#161820] border border-white/10 p-8 flex flex-col justify-between">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="rounded-3xl bg-white border border-black/10 p-8 flex flex-col justify-between shadow-sm">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Per-Event Pass</span>
+                <span className="text-xs font-bold uppercase text-[#6D7177]">Per-Event Pass</span>
                 <div className="mt-4 flex items-baseline gap-1">
-                  <span className="text-4xl font-black text-white">Rp 150rb</span>
-                  <span className="text-xs text-gray-400">/ 3 hari</span>
+                  <span className="text-4xl font-black text-[#2B2E33]">Rp 150rb</span>
+                  <span className="text-xs text-[#6D7177]">/ 3 hari</span>
                 </div>
-                <p className="text-xs text-gray-400 mt-2">Cocok untuk acara wedding atau event akhir pekan.</p>
-                <ul className="mt-6 space-y-3 text-sm text-gray-300">
+                <ul className="mt-6 space-y-3 text-xs text-[#51575E]">
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#22B573]" /> 1 Mesin Kiosk Aktif
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-[#22B573]" /> Unlimited Sesi Foto &amp; Print
+                    <Check className="w-4 h-4 text-[#22B573]" /> Unlimited Sesi &amp; Cetak 4R
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-[#22B573]" /> QRIS &amp; Voucher Terintegrasi
+                    <Check className="w-4 h-4 text-[#22B573]" /> QRIS Dinamis &amp; Voucher
                   </li>
                 </ul>
               </div>
               <button
                 onClick={() => onOpenAuth('register')}
-                className="mt-8 w-full py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-all cursor-pointer"
+                className="mt-8 w-full py-3 rounded-full border border-[#2B2E33] text-[#2B2E33] hover:bg-[#2B2E33] hover:text-white font-bold text-xs transition-all cursor-pointer"
               >
-                Pilih Paket Event
+                Daftar Paket Event
               </button>
             </div>
 
-            {/* Plan 2 - Highlighted */}
-            <div className="rounded-3xl bg-gradient-to-b from-[#1A2E26] to-[#161820] border-2 border-[#22B573] p-8 flex flex-col justify-between relative shadow-2xl shadow-emerald-500/10">
-              <span className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-[#22B573] text-white text-[10px] font-black uppercase tracking-wider">
-                Paling Populer
+            <div className="rounded-3xl bg-[#2B2E33] text-white p-8 flex flex-col justify-between shadow-xl relative">
+              <span className="absolute -top-3 right-6 px-3 py-1 rounded-full bg-[#22B573] text-white text-[10px] font-bold uppercase">
+                Terpopuler
               </span>
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#22B573]">Vendor Bulanan Pro</span>
+                <span className="text-xs font-bold uppercase text-[#22B573]">Bulanan Pro</span>
                 <div className="mt-4 flex items-baseline gap-1">
-                  <span className="text-4xl font-black text-white">Rp 450rb</span>
-                  <span className="text-xs text-gray-400">/ 30 hari</span>
+                  <span className="text-4xl font-black">Rp 450rb</span>
+                  <span className="text-xs text-gray-300">/ 30 hari</span>
                 </div>
-                <p className="text-xs text-gray-300 mt-2">Untuk vendor photobooth rutin &amp; self-photo studio.</p>
-                <ul className="mt-6 space-y-3 text-sm text-gray-200">
+                <ul className="mt-6 space-y-3 text-xs text-gray-200">
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#22B573]" /> Hingga 3 Mesin Kiosk
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-[#22B573]" /> Fitur Freeze/Pause saat Low-Season
+                    <Check className="w-4 h-4 text-[#22B573]" /> Freeze / Pause Saat Low-Season
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-[#22B573]" /> 72-Jam Offline Grace Period
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-[#22B573]" /> Cloud Sync &amp; Analitik Omzet
+                    <Check className="w-4 h-4 text-[#22B573]" /> 72-Jam Offline Grace Mode
                   </li>
                 </ul>
               </div>
               <button
                 onClick={() => onOpenAuth('register')}
-                className="mt-8 w-full py-3.5 rounded-xl bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-xs shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+                className="mt-8 w-full py-3 rounded-full bg-[#22B573] hover:bg-[#15945A] text-white font-bold text-xs transition-all cursor-pointer"
               >
-                Daftar &amp; Mulai Trial
+                Mulai Trial Gratis
               </button>
             </div>
 
-            {/* Plan 3 */}
-            <div className="rounded-3xl bg-[#161820] border border-white/10 p-8 flex flex-col justify-between">
+            <div className="rounded-3xl bg-white border border-black/10 p-8 flex flex-col justify-between shadow-sm">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Enterprise Tahunan</span>
+                <span className="text-xs font-bold uppercase text-[#6D7177]">Enterprise Tahunan</span>
                 <div className="mt-4 flex items-baseline gap-1">
-                  <span className="text-4xl font-black text-white">Rp 4.2jt</span>
-                  <span className="text-xs text-gray-400">/ tahun</span>
+                  <span className="text-4xl font-black text-[#2B2E33]">Rp 4.2jt</span>
+                  <span className="text-xs text-[#6D7177]">/ tahun</span>
                 </div>
-                <p className="text-xs text-gray-400 mt-2">Hemat 22% untuk manajemen armada photobooth besar.</p>
-                <ul className="mt-6 space-y-3 text-sm text-gray-300">
+                <ul className="mt-6 space-y-3 text-xs text-[#51575E]">
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#22B573]" /> Kuota 10 Mesin Kiosk
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-[#22B573]" /> Custom Branding &amp; Strip Template
+                    <Check className="w-4 h-4 text-[#22B573]" /> Custom Strip Templates
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#22B573]" /> Prioritas Support Teknis
@@ -470,59 +601,58 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <button
                 onClick={() => onOpenAuth('register')}
-                className="mt-8 w-full py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-all cursor-pointer"
+                className="mt-8 w-full py-3 rounded-full border border-[#2B2E33] text-[#2B2E33] hover:bg-[#2B2E33] hover:text-white font-bold text-xs transition-all cursor-pointer"
               >
-                Hubungi / Daftar
+                Daftar Enterprise
               </button>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ================= FAQ SECTION ================= */}
-      <section id="faq" className="py-24 max-w-4xl mx-auto px-6">
-        <div className="text-center mb-12">
-          <span className="text-xs uppercase tracking-[0.2em] text-[#22B573] font-bold">FAQ</span>
+      {/* ================= 8. HELPDESK / FAQ SECTION ================= */}
+      <section id="faq" className="py-20 bg-white border-t border-black/5">
+        <div className="max-w-4xl mx-auto px-6">
           <h2
-            className="text-5xl text-white mt-2"
+            className="text-5xl sm:text-6xl text-[#2B2E33] uppercase text-center mb-10"
             style={{ fontFamily: "'Bebas Neue', sans-serif" }}
           >
-            Pertanyaan Umum
+            Helpdesk
           </h2>
-        </div>
 
-        <div className="space-y-3">
-          {FAQS.map((item, idx) => (
-            <div key={idx} className="rounded-2xl bg-[#161820] border border-white/10 overflow-hidden">
-              <button
-                onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                className="w-full px-6 py-4 flex items-center justify-between text-left font-semibold text-sm text-white hover:bg-white/5 transition-colors cursor-pointer"
-              >
-                <span>{item.q}</span>
-                <ChevronDown
-                  className={`w-4 h-4 text-gray-400 transition-transform ${
-                    openFaq === idx ? 'rotate-180 text-[#22B573]' : ''
-                  }`}
-                />
-              </button>
-              {openFaq === idx && (
-                <div className="px-6 pb-5 text-sm text-gray-400 leading-relaxed border-t border-white/5 pt-3">
-                  {item.a}
-                </div>
-              )}
-            </div>
-          ))}
+          <div className="space-y-3">
+            {FAQS.map((item, idx) => (
+              <div key={idx} className="rounded-2xl bg-[#F5F6F7] border border-black/5 overflow-hidden">
+                <button
+                  onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
+                  className="w-full px-6 py-4 flex items-center justify-between text-left font-semibold text-sm text-[#2B2E33] hover:bg-black/5 transition-colors cursor-pointer"
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#6D7177] transition-transform ${
+                      openFaq === idx ? 'rotate-180 text-[#22B573]' : ''
+                    }`}
+                  />
+                </button>
+                {openFaq === idx && (
+                  <div className="px-6 pb-5 text-xs text-[#51575E] leading-relaxed border-t border-black/5 pt-3">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* ================= FOOTER ================= */}
-      <footer className="border-t border-white/10 py-10 bg-[#0A0B0E]">
+      {/* ================= 9. FOOTER ================= */}
+      <footer className="bg-[#2B2E33] text-white py-12">
         <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <PhotoEzLogo variant="light" size="sm" />
-          <p className="text-xs text-gray-500">
-            &copy; {new Date().getFullYear()} PhotoEZ — Professional DSLR Photobooth SaaS. All rights reserved.
+          <p className="text-xs text-gray-400">
+            &copy; {new Date().getFullYear()} PhotoEZ — Professional DSLR Photobooth SaaS.
           </p>
-          <div className="flex items-center gap-4 text-xs text-gray-400">
+          <div className="flex items-center gap-4 text-xs text-gray-300">
             <button onClick={() => onOpenAuth('login')} className="hover:text-white cursor-pointer">
               Masuk (Login)
             </button>
