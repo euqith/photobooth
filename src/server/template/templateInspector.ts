@@ -10,17 +10,22 @@ const PUBLIC_TEMPLATES_DIR = path.resolve(__dirname, '../../../public/templates'
 export class TemplateInspectorService {
   private static manifest: Record<string, TemplateMetadata> = { ...templatesManifestRaw } as Record<string, TemplateMetadata>;
 
+  private static hasTemplateFile(t: TemplateMetadata): boolean {
+    const filename = t.filename || `${t.id}.png`;
+    return fs.existsSync(path.join(PUBLIC_TEMPLATES_DIR, filename));
+  }
+
   public static getManifest(): Record<string, TemplateMetadata> {
     return this.manifest;
   }
 
   public static getAllTemplates(): TemplateMetadata[] {
-    return Object.values(this.manifest);
+    return Object.values(this.manifest).filter((t) => this.hasTemplateFile(t));
   }
 
   public static getTemplatesForUser(userId?: string): TemplateMetadata[] {
     return Object.values(this.manifest).filter(
-      (t) => !t.ownerUserId || (Boolean(userId) && t.ownerUserId === userId)
+      (t) => this.hasTemplateFile(t) && (!t.ownerUserId || (Boolean(userId) && t.ownerUserId === userId))
     );
   }
 

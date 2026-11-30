@@ -19,6 +19,7 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
 }) => {
   const [filterPose, setFilterPose] = useState<number | 'all'>('all');
   const [timeoutSeconds, setTimeoutSeconds] = useState(60);
+  const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
 
   // Auto return to idle if inactive for 60 seconds
   useEffect(() => {
@@ -86,8 +87,18 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
       <div className="flex-1 grid grid-cols-12 gap-8 py-6 overflow-hidden">
         {/* Template Catalog Grid (Left 8 cols) */}
         <div className="col-span-8 overflow-y-auto pr-2 grid grid-cols-4 gap-4 scrollbar-thin scrollbar-thumb-gray-800">
-          {filteredTemplates.map((t) => {
+          {filteredTemplates.length === 0 ? (
+            <div className="col-span-4 flex flex-col items-center justify-center rounded-3xl border border-dashed border-gray-800 bg-gray-900/60 p-12 text-center">
+              <Sparkles className="w-10 h-10 text-pink-400 mb-3 opacity-80" />
+              <p className="text-lg font-bold text-white">Belum ada template strip tersedia</p>
+              <p className="text-sm text-gray-400 mt-1">
+                Silakan upload atau aktifkan template di menu Admin (tap 5x pojok kiri atas).
+              </p>
+            </div>
+          ) : (
+          filteredTemplates.map((t) => {
             const isSelected = t.id === selectedId;
+            const isBroken = !!brokenIds[t.id];
             return (
               <div
                 key={t.id}
@@ -100,12 +111,20 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
               >
                 {/* Thumbnail Image */}
                 <div className="aspect-[2/3] w-full bg-gray-900 flex items-center justify-center overflow-hidden">
-                  <img
-                    src={t.processedImagePath || `/templates/${t.id}.png`}
-                    alt={t.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
+                  {isBroken ? (
+                    <div className="flex flex-col items-center justify-center text-gray-500 p-4 text-center">
+                      <Camera className="w-8 h-8 mb-2 opacity-60" />
+                      <span className="text-[11px] font-semibold">Preview tidak tersedia</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={t.processedImagePath || `/templates/${t.id}.png`}
+                      alt={t.title}
+                      onError={() => setBrokenIds((prev) => ({ ...prev, [t.id]: true }))}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                    />
+                  )}
                 </div>
 
                 {/* Pose & Strip Badge */}
@@ -128,7 +147,8 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
                 </div>
               </div>
             );
-          })}
+          })
+          )}
         </div>
 
         {/* Selected Preview & Action Card (Right 4 cols) */}
