@@ -13,7 +13,7 @@
     "mode": "paid",
     "provider": "midtrans",
     "environment": "sandbox",
-    "sessionPrice": 50000,
+    "sessionPrice": 35000,
     "extraPrintPrice": 10000,
     "qrisTimeoutSeconds": 300,
     "verificationMethod": "polling",

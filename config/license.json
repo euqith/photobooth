@@ -1,12 +1,11 @@
 {
-  "licenseKey": "PEZ-LIC-DEMO-2026-0001",
+  "licenseKey": "PEZ-DEMO-2026-0001",
   "machineFingerprint": "A1B4D6E364C7036023E6C7E5",
-  "token": "1403818dde0009930820bf501d32b2e55792fc2824f4d9e934b58f38a8d58a96",
+  "token": "1|SBETlycShlBAAOztgJ1fFAiJKfT8v59WCkoVOVcn7832c93d",
   "status": "ACTIVE",
-  "expiresAt": null,
-  "lastVerifiedAt": 1795956733147,
-  "userId": "usr_demo_tenant",
-  "userName": "Studio Demo",
-  "businessName": "PhotoEZ Studio Jakarta",
-  "planName": "Lifetime Permanent"
+  "expiresAt": 1798617662000,
+  "lastVerifiedAt": 1796028106193,
+  "userId": "1",
+  "businessName": "Demo Photobooth Studio",
+  "planName": "Pro Monthly"
 }

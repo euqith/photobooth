@@ -13,8 +13,10 @@ import {
   SubscriptionPreset,
   TenantOverview,
   ServerSettings,
+  TemplateMetadata,
 } from '../../shared/types';
 import { SettingsManager } from '../config/settingsManager';
+import { TemplateInspectorService } from '../template/templateInspector';
 
 interface SaasDatabase {
   users: UserAccount[];
@@ -33,6 +35,7 @@ export class SaasManager {
   private db: SaasDatabase;
   private pool: mysql.Pool | null = null;
   private initPromise: Promise<void>;
+  private isSyncingTemplates = false;
 
   private constructor() {
     const configDir = path.join(process.cwd(), 'config');
@@ -1295,5 +1298,148 @@ export class SaasManager {
       return res.ok;
     } catch {}
     return false;
+  }
+
+  public async pushSingleTemplateToCloud(tpl: TemplateMetadata): Promise<boolean> {
+    const cloudUrl = process.env.CLOUD_API_URL;
+    const local = this.getLocalLicense();
+    if (!cloudUrl || !local?.token) return false;
+
+    try {
+      const base = cloudUrl.replace(/\/$/, '');
+      const pngPath = path.resolve(process.cwd(), 'public/templates', tpl.filename || `${tpl.id}.png`);
+      const form = new FormData();
+      form.append('local_id', tpl.id);
+      form.append('title', tpl.title || `Template ${tpl.id}`);
+      form.append('strip_count', String(tpl.stripCount === 1 ? 1 : 2));
+      form.append('pose_count', String(tpl.poseCount || 3));
+      form.append('is_active', tpl.isActive === false ? '0' : '1');
+
+      if (fs.existsSync(pngPath)) {
+        const buf = fs.readFileSync(pngPath);
+        form.append('template_file', new Blob([buf], { type: 'image/png' }), tpl.filename || `${tpl.id}.png`);
+      }
+
+      const res = await fetch(`${base}/api/v1/templates/sync`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${local.token}`,
+        },
+        body: form,
+        signal: AbortSignal.timeout(8000),
+      });
+      return res.ok;
+    } catch {}
+    return false;
+  }
+
+  public async syncTemplatesInBackground(
+    onChanged?: (activeTemplates: TemplateMetadata[]) => void,
+    shouldSkip?: () => boolean
+  ): Promise<void> {
+    if (this.isSyncingTemplates) return;
+    if (shouldSkip && shouldSkip()) return;
+
+    const cloudUrl = process.env.CLOUD_API_URL;
+    const local = this.getLocalLicense();
+    if (!cloudUrl || !local?.token) return;
+
+    this.isSyncingTemplates = true;
+    try {
+      const base = cloudUrl.replace(/\/$/, '');
+      const res = await fetch(`${base}/api/v1/templates`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${local.token}`,
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return;
+
+      const json = (await res.json()) as any;
+      if (!json?.success || !Array.isArray(json.templates)) return;
+
+      const cloudTemplates = json.templates as Array<{
+        id: number;
+        local_id?: string | null;
+        title: string;
+        strip_count: number;
+        pose_count: number;
+        is_active: boolean;
+        image_url: string;
+      }>;
+
+      let changed = false;
+      const manifest = TemplateInspectorService.getManifest();
+      const cloudKeySet = new Set<string>();
+
+      // 1. Pull cloud templates into local disk/manifest
+      for (const ct of cloudTemplates) {
+        if (shouldSkip && shouldSkip()) break;
+        const targetId = ct.local_id || `cloud_${ct.id}`;
+        cloudKeySet.add(targetId);
+        const existing = manifest[targetId];
+
+        if (!existing && ct.image_url) {
+          try {
+            const imgRes = await fetch(ct.image_url, { signal: AbortSignal.timeout(8000) });
+            if (imgRes.ok) {
+              const arrBuf = await imgRes.arrayBuffer();
+              const tmpPath = path.join(os.tmpdir(), `${targetId}_${Date.now()}.png`);
+              fs.writeFileSync(tmpPath, Buffer.from(arrBuf));
+              await TemplateInspectorService.processAndSaveTemplate(
+                targetId,
+                ct.title,
+                tmpPath,
+                ct.pose_count,
+                ct.strip_count === 1 ? 1 : 2
+              );
+              try { fs.unlinkSync(tmpPath); } catch {}
+              if (ct.is_active === false) {
+                TemplateInspectorService.toggleTemplateActive(targetId, false);
+              }
+              changed = true;
+            }
+          } catch {}
+        } else if (existing) {
+          const desiredStrip = ct.strip_count === 1 ? 1 : 2;
+          const currentStrip = existing.stripCount === 1 ? 1 : 2;
+          if (
+            existing.poseCount !== ct.pose_count ||
+            currentStrip !== desiredStrip ||
+            existing.title !== ct.title
+          ) {
+            await TemplateInspectorService.updateTemplateConfig(targetId, {
+              title: ct.title,
+              poseCount: ct.pose_count,
+              stripCount: desiredStrip,
+            });
+            changed = true;
+          }
+          if ((existing.isActive !== false) !== !!ct.is_active) {
+            TemplateInspectorService.toggleTemplateActive(targetId, !!ct.is_active);
+            changed = true;
+          }
+        }
+      }
+
+      // 2. Push local templates that aren't in cloud yet (e.g. 20 built-in or locally uploaded)
+      const localTemplates = TemplateInspectorService.getAllTemplates();
+      for (const lt of localTemplates) {
+        if (shouldSkip && shouldSkip()) break;
+        if (!cloudKeySet.has(lt.id)) {
+          await this.pushSingleTemplateToCloud(lt);
+        }
+      }
+
+      if (changed && onChanged) {
+        onChanged(TemplateInspectorService.getAllTemplates().filter((t) => t.isActive !== false));
+      }
+    } catch {
+      // Never throw from background sync
+    } finally {
+      this.isSyncingTemplates = false;
+    }
   }
 }

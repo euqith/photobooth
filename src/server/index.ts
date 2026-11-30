@@ -349,6 +349,8 @@ app.post('/api/admin/templates/upload', express.json({ limit: '35mb' }), async (
 
     // Broadcast updated template list to any connected kiosks
     io.emit('templates:updated', TemplateInspectorService.getAllTemplates().filter(t => t.isActive !== false));
+    // Non-blocking background sync to connected Cloud Tenant
+    void SaasManager.getInstance().pushSingleTemplateToCloud(meta);
 
     res.json({ success: true, template: meta });
   } catch (err: any) {
@@ -374,6 +376,7 @@ app.post('/api/admin/templates/:id/config', express.json(), async (req, res) => 
     }
 
     io.emit('templates:updated', TemplateInspectorService.getAllTemplates().filter(t => t.isActive !== false));
+    void SaasManager.getInstance().pushSingleTemplateToCloud(updated);
     res.json({ success: true, template: updated, templates: TemplateInspectorService.getAllTemplates() });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err?.message || 'Gagal memperbarui konfigurasi template' });
@@ -396,6 +399,7 @@ app.post('/api/admin/templates/:id/toggle', express.json(), (req, res) => {
 
   // Broadcast updated template list to any connected kiosks
   io.emit('templates:updated', TemplateInspectorService.getAllTemplates().filter(t => t.isActive !== false));
+  void SaasManager.getInstance().pushSingleTemplateToCloud(tpl);
 
   res.json({ success, isActive: newActive });
 });
@@ -964,6 +968,21 @@ export function startServer(port: number = Number(PORT)): Promise<number> {
           }
         })
         .catch(() => {});
+
+      // Non-blocking background template sync (only runs when Kiosk is IDLE so customers never wait)
+      const isBoothBusy = () => {
+        const st = sessionManager.getBoothState();
+        return st !== 'IDLE';
+      };
+      const runTemplateSync = () => {
+        void SaasManager.getInstance().syncTemplatesInBackground((activeTemplates) => {
+          if (!isBoothBusy()) {
+            io.emit('templates:updated', activeTemplates);
+          }
+        }, isBoothBusy);
+      };
+      setTimeout(runTemplateSync, 3000);
+      setInterval(runTemplateSync, 60_000);
 
       resolve(port);
     });

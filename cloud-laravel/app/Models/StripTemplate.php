@@ -12,6 +12,7 @@ class StripTemplate extends Model
 
     protected $fillable = [
         'tenant_id',
+        'local_id',
         'title',
         'image_path',
         'strip_count',
