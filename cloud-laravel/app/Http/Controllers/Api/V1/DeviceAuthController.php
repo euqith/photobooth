@@ -70,6 +70,7 @@ class DeviceAuthController extends Controller
                 'id' => $tenant->id,
                 'uuid' => $tenant->uuid,
                 'business_name' => $tenant->business_name,
+                'plan_name' => $tenant->plan_name,
                 'subscription_status' => $tenant->subscription_status,
                 'subscription_expires_at' => $tenant->subscription_expires_at?->toIso8601String(),
             ],
@@ -97,9 +98,43 @@ class DeviceAuthController extends Controller
             'tenant' => [
                 'id' => $tenant->id,
                 'business_name' => $tenant->business_name,
+                'plan_name' => $tenant->plan_name,
                 'subscription_status' => $tenant->subscription_status,
                 'subscription_expires_at' => $tenant->subscription_expires_at?->toIso8601String(),
             ],
+            'booth_settings' => $tenant->booth_settings ?? new \stdClass(),
+        ]);
+    }
+
+    public function updateSettings(Request $request): JsonResponse
+    {
+        /** @var Device $device */
+        $device = $request->user();
+        $tenant = $device->tenant;
+
+        if (! $device->is_active || ! $tenant || ! $tenant->isSubscriptionValid()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses perangkat atau langganan tenant tidak aktif.',
+            ], 403);
+        }
+
+        $current = $tenant->booth_settings ?? [];
+        $incomingPayment = $request->input('payment');
+        $incomingKiosk = $request->input('kiosk');
+
+        if (is_array($incomingPayment)) {
+            $current['payment'] = array_merge($current['payment'] ?? [], $incomingPayment);
+        }
+        if (is_array($incomingKiosk)) {
+            $current['kiosk'] = array_merge($current['kiosk'] ?? [], $incomingKiosk);
+        }
+
+        $tenant->update(['booth_settings' => $current]);
+        $device->update(['last_heartbeat_at' => now()]);
+
+        return response()->json([
+            'success' => true,
             'booth_settings' => $tenant->booth_settings ?? new \stdClass(),
         ]);
     }

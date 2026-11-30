@@ -16,6 +16,7 @@ import { TemplateInspectorService } from './template/templateInspector';
 import { PaymentManager } from './payment/paymentManager';
 import { SettingsManager } from './config/settingsManager';
 import { createSaasRouter } from './saas/saasRoutes';
+import { SaasManager } from './saas/saasManager';
 import { PhotoHistorySession } from '../shared/types';
 
 const app = express();
@@ -98,11 +99,20 @@ app.get('/api/network-info', (req, res) => {
   });
 });
 
-// Settings API
-app.get('/api/admin/settings', (req, res) => {
+// Settings API (automatically syncs from connected Cloud Tenant via License Key)
+app.get('/api/admin/settings', async (req, res) => {
+  await SaasManager.getInstance().syncSettingsFromCloud(settingsManager);
+  const synced = settingsManager.getSettings();
+  if (typeof synced.dryRunPrinter === 'boolean') {
+    printerService.setDryRun(synced.dryRunPrinter);
+  }
+  const license = SaasManager.getInstance().getLocalLicense();
   res.json({
     success: true,
-    settings: settingsManager.getSettings(),
+    settings: synced,
+    connectedTenant: license
+      ? { licenseKey: license.licenseKey, businessName: license.businessName, planName: license.planName }
+      : null,
   });
 });
 
@@ -116,15 +126,8 @@ app.post('/api/admin/settings', (req, res) => {
   }
   io.emit('admin:printerStatus', printerService.getStatus());
 
-  // Push settings to Cloud Hosting Dashboard if CLOUD_API_URL is configured
-  const cloudUrl = process.env.CLOUD_API_URL;
-  if (cloudUrl) {
-    fetch(`${cloudUrl.replace(/\/$/, '')}/api/admin/settings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    }).catch(() => {});
-  }
+  // Push settings to connected Cloud Tenant (Laravel /api/v1/device/settings)
+  SaasManager.getInstance().pushSettingsToCloud(updated).catch(() => {});
 
   res.json({ success: true, settings: updated, printer: printerService.getStatus() });
 });
@@ -952,19 +955,15 @@ export function startServer(port: number = Number(PORT)): Promise<number> {
       // Pre-warm DNS & HTTPS connection pool to Midtrans Sandbox to eliminate first-touch latency
       fetch('https://api.sandbox.midtrans.com/v2/token', { method: 'HEAD' }).catch(() => {});
 
-      // Pull latest settings from Cloud Hosting Dashboard if CLOUD_API_URL is configured
-      const cloudUrl = process.env.CLOUD_API_URL;
-      if (cloudUrl) {
-        fetch(`${cloudUrl.replace(/\/$/, '')}/api/admin/settings`)
-          .then((r) => r.json())
-          .then((data: any) => {
-            if (data?.success && data.settings) {
-              settingsManager.updateSettings(data.settings);
-              console.log('[Sync] Pulled latest settings from Cloud Dashboard.');
-            }
-          })
-          .catch(() => {});
-      }
+      // Pull latest settings from connected Cloud Tenant if CLOUD_API_URL & License Key are configured
+      SaasManager.getInstance()
+        .syncSettingsFromCloud(settingsManager)
+        .then((synced) => {
+          if (synced) {
+            console.log('[Sync] Pulled latest settings from connected Cloud Tenant.');
+          }
+        })
+        .catch(() => {});
 
       resolve(port);
     });

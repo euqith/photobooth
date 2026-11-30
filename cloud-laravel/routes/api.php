@@ -18,6 +18,7 @@ Route::prefix('v1')->group(function () {
     // Protected Kiosk Device Endpoints (Sanctum Bearer Token)
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/device/settings', [DeviceAuthController::class, 'settings']);
+        Route::post('/device/settings', [DeviceAuthController::class, 'updateSettings']);
         Route::get('/templates', function (\Illuminate\Http\Request $request) {
             $device = $request->user();
             $templates = \App\Models\StripTemplate::where('tenant_id', $device->tenant_id)

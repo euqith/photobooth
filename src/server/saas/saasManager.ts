@@ -12,7 +12,9 @@ import {
   SubscriptionStatus,
   SubscriptionPreset,
   TenantOverview,
+  ServerSettings,
 } from '../../shared/types';
+import { SettingsManager } from '../config/settingsManager';
 
 interface SaasDatabase {
   users: UserAccount[];
@@ -786,7 +788,44 @@ export class SaasManager {
     // If running on Local Kiosk PC with CLOUD_API_URL configured, verify against Cloud Hosting API first
     const cloudUrl = process.env.CLOUD_API_URL;
     if (cloudUrl && !this.pool) {
-      const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/api/v1/license/activate`, {
+      const base = cloudUrl.replace(/\/$/, '');
+      const laravelRes = await fetch(`${base}/api/v1/auth/device`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          license_key: normalizedKey,
+          device_name: deviceName || os.hostname(),
+          machine_fingerprint: fingerprint,
+          app_version: '1.0.0',
+        }),
+      });
+
+      if (laravelRes.status !== 404) {
+        const lJson = (await laravelRes.json()) as any;
+        if (!laravelRes.ok || !lJson.success) {
+          throw new Error(lJson.message || lJson.error || 'Aktivasi ke Cloud Server gagal.');
+        }
+        const config: LocalLicenseConfig = {
+          licenseKey: lJson.device?.license_key || normalizedKey,
+          machineFingerprint: fingerprint,
+          token: lJson.token,
+          status: (lJson.tenant?.subscription_status || 'ACTIVE') as SubscriptionStatus,
+          expiresAt: lJson.tenant?.subscription_expires_at
+            ? new Date(lJson.tenant.subscription_expires_at).getTime()
+            : null,
+          lastVerifiedAt: Date.now(),
+          userId: lJson.tenant?.id ? String(lJson.tenant.id) : undefined,
+          businessName: lJson.tenant?.business_name,
+          planName: lJson.tenant?.plan_name,
+        };
+        fs.writeFileSync(this.localLicensePath, JSON.stringify(config, null, 2));
+        if (lJson.booth_settings) {
+          this.applyCloudBoothSettings(lJson.booth_settings, SettingsManager.getInstance());
+        }
+        return config;
+      }
+
+      const res = await fetch(`${base}/api/v1/license/activate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -937,18 +976,45 @@ export class SaasManager {
     const cloudUrl = process.env.CLOUD_API_URL;
     if (cloudUrl && !this.pool) {
       try {
-        const res = await fetch(`${cloudUrl.replace(/\/$/, '')}/api/v1/license/verify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ licenseKey: local.licenseKey, machineFingerprint: fingerprint }),
-        });
-        const json = (await res.json()) as any;
-        if (json.success && json.license) {
-          local.status = json.license.status;
-          local.expiresAt = json.license.expiresAt;
-          local.planName = json.license.planName;
-          local.lastVerifiedAt = now;
-          fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
+        const base = cloudUrl.replace(/\/$/, '');
+        if (local.token) {
+          const lRes = await fetch(`${base}/api/v1/device/settings`, {
+            headers: {
+              Accept: 'application/json',
+              Authorization: `Bearer ${local.token}`,
+            },
+            signal: AbortSignal.timeout(3000),
+          });
+          if (lRes.status !== 404) {
+            const lJson = (await lRes.json()) as any;
+            if (lJson.success && lJson.tenant) {
+              local.status = lJson.tenant.subscription_status;
+              local.expiresAt = lJson.tenant.subscription_expires_at
+                ? new Date(lJson.tenant.subscription_expires_at).getTime()
+                : null;
+              local.planName = lJson.tenant.plan_name;
+              local.businessName = lJson.tenant.business_name;
+              local.lastVerifiedAt = now;
+              fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
+              if (lJson.booth_settings) {
+                this.applyCloudBoothSettings(lJson.booth_settings, SettingsManager.getInstance());
+              }
+            }
+          } else {
+            const res = await fetch(`${base}/api/v1/license/verify`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ licenseKey: local.licenseKey, machineFingerprint: fingerprint }),
+            });
+            const json = (await res.json()) as any;
+            if (json.success && json.license) {
+              local.status = json.license.status;
+              local.expiresAt = json.license.expiresAt;
+              local.planName = json.license.planName;
+              local.lastVerifiedAt = now;
+              fs.writeFileSync(this.localLicensePath, JSON.stringify(local, null, 2));
+            }
+          }
         }
       } catch {
         // Offline at venue — fall through to 72h grace check!
@@ -1126,5 +1192,108 @@ export class SaasManager {
       : 'SELECT * FROM synced_sessions ORDER BY created_at DESC LIMIT 100';
     const [rows] = await this.pool.query<mysql.RowDataPacket[]>(query, userId ? [userId] : []);
     return rows;
+  }
+
+  public getLocalLicense(): LocalLicenseConfig | null {
+    try {
+      if (fs.existsSync(this.localLicensePath)) {
+        return JSON.parse(fs.readFileSync(this.localLicensePath, 'utf-8')) as LocalLicenseConfig;
+      }
+    } catch {}
+    return null;
+  }
+
+  public applyCloudBoothSettings(boothSettings: any, settingsManager: SettingsManager): void {
+    if (!boothSettings || typeof boothSettings !== 'object') return;
+    const patch: Partial<ServerSettings> = {};
+    const pay = boothSettings.payment;
+    const kiosk = boothSettings.kiosk;
+
+    if (kiosk && typeof kiosk === 'object') {
+      if (typeof kiosk.countdownSeconds === 'number') patch.countdownDuration = kiosk.countdownSeconds;
+      if (typeof kiosk.maxRetakes === 'number') patch.maxRetakesPerPose = kiosk.maxRetakes;
+      if (typeof kiosk.printerDryRun === 'boolean') patch.dryRunPrinter = kiosk.printerDryRun;
+      if (kiosk.cameraProvider === 'gphoto2' || kiosk.cameraProvider === 'edsdk' || kiosk.cameraProvider === 'mock') {
+        patch.cameraProvider = kiosk.cameraProvider;
+      }
+    }
+
+    if (pay && typeof pay === 'object') {
+      const currentPay = settingsManager.getSettings().payment;
+      const vouchers = Array.isArray(pay.vouchers) ? pay.vouchers : currentPay.vouchers;
+      patch.payment = {
+        ...currentPay,
+        ...(pay.mode === 'free' || pay.mode === 'paid' ? { mode: pay.mode } : {}),
+        ...(pay.provider === 'sandbox' || pay.provider === 'midtrans' || pay.provider === 'xendit'
+          ? { provider: pay.provider }
+          : {}),
+        ...(typeof pay.sessionPrice === 'number' ? { sessionPrice: pay.sessionPrice } : {}),
+        ...(typeof pay.qrisTimeoutSeconds === 'number' ? { qrisTimeoutSeconds: pay.qrisTimeoutSeconds } : {}),
+        ...(typeof pay.midtransServerKey === 'string' ? { midtransServerKey: pay.midtransServerKey } : {}),
+        ...(typeof pay.midtransClientKey === 'string' ? { midtransClientKey: pay.midtransClientKey } : {}),
+        ...(typeof pay.midtransMerchantId === 'string' ? { midtransMerchantId: pay.midtransMerchantId } : {}),
+        ...(typeof pay.xenditApiKey === 'string' ? { xenditApiKey: pay.xenditApiKey } : {}),
+        vouchers,
+        activeVouchers: vouchers.map((v: any) => v.code),
+      };
+    }
+
+    if (Object.keys(patch).length > 0) {
+      settingsManager.updateSettings(patch);
+    }
+  }
+
+  public async syncSettingsFromCloud(settingsManager: SettingsManager): Promise<boolean> {
+    const cloudUrl = process.env.CLOUD_API_URL;
+    const local = this.getLocalLicense();
+    if (!cloudUrl || !local?.token) return false;
+
+    try {
+      const base = cloudUrl.replace(/\/$/, '');
+      const res = await fetch(`${base}/api/v1/device/settings`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${local.token}`,
+        },
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!res.ok) return false;
+      const json = (await res.json()) as any;
+      if (json?.success && json.booth_settings) {
+        this.applyCloudBoothSettings(json.booth_settings, settingsManager);
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  public async pushSettingsToCloud(updated: ServerSettings): Promise<boolean> {
+    const cloudUrl = process.env.CLOUD_API_URL;
+    const local = this.getLocalLicense();
+    if (!cloudUrl || !local?.token) return false;
+
+    try {
+      const base = cloudUrl.replace(/\/$/, '');
+      const res = await fetch(`${base}/api/v1/device/settings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${local.token}`,
+        },
+        body: JSON.stringify({
+          payment: updated.payment,
+          kiosk: {
+            cameraProvider: updated.cameraProvider,
+            countdownSeconds: updated.countdownDuration,
+            maxRetakes: updated.maxRetakesPerPose,
+            printerDryRun: updated.dryRunPrinter,
+          },
+        }),
+        signal: AbortSignal.timeout(3000),
+      });
+      return res.ok;
+    } catch {}
+    return false;
   }
 }
