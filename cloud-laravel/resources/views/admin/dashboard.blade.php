@@ -587,8 +587,9 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           @forelse ($photos as $photo)
             <div class="adm-card rounded-2xl bg-[#111827] border border-gray-800 overflow-hidden flex flex-col">
-              @if ($photo->strip_path)
-                <img src="/storage/{{ $photo->strip_path }}" alt="Photo" class="w-full h-56 object-contain bg-black p-2" />
+              @php $galleryImg = $photo->print_path ?: $photo->strip_path; @endphp
+              @if ($galleryImg)
+                <img src="/storage/{{ $galleryImg }}" alt="Photo" class="w-full h-56 object-contain bg-black p-2" />
               @endif
               <div class="p-4 space-y-1 text-xs">
                 <div class="adm-title font-bold truncate">{{ $photo->session_uid }}</div>
