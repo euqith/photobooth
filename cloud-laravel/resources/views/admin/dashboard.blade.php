@@ -429,15 +429,15 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label class="adm-muted block font-bold mb-1.5 text-gray-400">Midtrans Server Key</label>
-                <input type="text" name="midtransServerKey" value="{{ $pay['midtransServerKey'] ?? '' }}" class="adm-input w-full px-3 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+                <input type="text" name="midtransServerKey" value="{{ $pay['midtransServerKey'] ?? '' }}" placeholder="SB-Mid-server-xxxxxxxxxxxxxxxxxxxx" class="adm-input w-full px-3 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
               </div>
               <div>
                 <label class="adm-muted block font-bold mb-1.5 text-gray-400">Midtrans Client Key</label>
-                <input type="text" name="midtransClientKey" value="{{ $pay['midtransClientKey'] ?? '' }}" class="adm-input w-full px-3 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+                <input type="text" name="midtransClientKey" value="{{ $pay['midtransClientKey'] ?? '' }}" placeholder="SB-Mid-client-xxxxxxxxxxxxxxxxxxxx" class="adm-input w-full px-3 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
               </div>
               <div>
                 <label class="adm-muted block font-bold mb-1.5 text-gray-400">Midtrans Merchant ID</label>
-                <input type="text" name="midtransMerchantId" value="{{ $pay['midtransMerchantId'] ?? '' }}" class="adm-input w-full px-3 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
+                <input type="text" name="midtransMerchantId" value="{{ $pay['midtransMerchantId'] ?? '' }}" placeholder="G123456789" class="adm-input w-full px-3 py-2.5 rounded-xl bg-[#161F30] border border-gray-700" />
               </div>
             </div>
 
