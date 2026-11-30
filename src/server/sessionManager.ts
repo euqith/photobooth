@@ -601,6 +601,13 @@ export class SessionManager {
                 'strip.jpg'
               );
             }
+            if (session.singleStripRightPath && fs.existsSync(session.singleStripRightPath)) {
+              form.append(
+                'strip_right_file',
+                new Blob([fs.readFileSync(session.singleStripRightPath)], { type: 'image/jpeg' }),
+                'strip_right.jpg'
+              );
+            }
             if (session.boomerangMp4Path && fs.existsSync(session.boomerangMp4Path)) {
               form.append(
                 'boomerang_file',

@@ -26,6 +26,7 @@ class PhotoUploadController extends Controller
             'color_filter' => ['required', 'string', 'max:32'],
             'print_file' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:15360'],
             'strip_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:15360'],
+            'strip_right_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:15360'],
             'boomerang_file' => ['nullable', 'file', 'mimes:mp4,gif', 'max:25600'],
         ]);
 
@@ -37,6 +38,10 @@ class PhotoUploadController extends Controller
         $stripPath = $request->hasFile('strip_file')
             ? $request->file('strip_file')->storeAs($baseDir, 'strip.jpg', 'public')
             : $printPath;
+
+        $stripRightPath = ((int) $validated['strip_count'] === 2 && $request->hasFile('strip_right_file'))
+            ? $request->file('strip_right_file')->storeAs($baseDir, 'strip_right.jpg', 'public')
+            : null;
 
         $boomerangPath = $request->hasFile('boomerang_file')
             ? $request->file('boomerang_file')->storeAs(
@@ -67,6 +72,7 @@ class PhotoUploadController extends Controller
                 'color_filter' => $validated['color_filter'],
                 'print_path' => $printPath,
                 'strip_path' => $stripPath,
+                'strip_right_path' => $stripRightPath,
                 'boomerang_path' => $boomerangPath,
                 'public_share_url' => $publicShareUrl,
                 'captured_at' => now(),

@@ -21,6 +21,7 @@ class PhotoHistory extends Model
         'color_filter',
         'print_path',
         'strip_path',
+        'strip_right_path',
         'boomerang_path',
         'public_share_url',
         'captured_at',
