@@ -4,6 +4,7 @@
   "description": "",
   "main": "dist/main/index.js",
   "scripts": {
+    "build": "npm run build:cloud",
     "build:templates": "tsx scripts/preprocess_templates.ts",
     "build:renderer": "vite build",
     "build:cloud-renderer": "cross-env VITE_APP_MODE=cloud vite build",
