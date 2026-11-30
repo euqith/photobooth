@@ -307,20 +307,33 @@
                     </td>
                     <td class="p-4 space-y-1.5">
                       @foreach ($t->devices as $dev)
-                        <div class="font-mono text-[11px] flex flex-wrap items-center gap-1.5">
-                          <span class="text-emerald-400 font-bold">{{ $dev->license_key }}</span>
-                          <button type="button" onclick="copyKey('{{ $dev->license_key }}', this)"
-                            class="px-2 py-0.5 rounded bg-gray-700/60 hover:bg-gray-600 text-gray-200 font-sans text-[10px] font-bold cursor-pointer">
-                            Copy
-                          </button>
-                          <span class="adm-muted text-gray-500">{{ $dev->machine_fingerprint ? '(Bound)' : '(Bebas)' }}</span>
+                        <div class="adm-subcard p-2.5 rounded-xl bg-[#161F30]/70 border border-gray-800/80 space-y-1">
+                          <div class="font-mono text-[11px] flex flex-wrap items-center gap-1.5">
+                            <span class="text-emerald-400 font-bold">{{ $dev->license_key }}</span>
+                            <button type="button" onclick="copyKey('{{ $dev->license_key }}', this)"
+                              class="px-2 py-0.5 rounded bg-gray-700/60 hover:bg-gray-600 text-gray-200 font-sans text-[10px] font-bold cursor-pointer">
+                              Copy
+                            </button>
+                            <span class="px-1.5 py-0.5 rounded font-sans text-[10px] font-bold {{ $dev->machine_fingerprint ? 'bg-emerald-500/15 text-emerald-400' : 'bg-gray-700/50 text-gray-400' }}">
+                              {{ $dev->machine_fingerprint ? 'Bound' : 'Bebas' }}
+                            </span>
+                            @if ($dev->machine_fingerprint)
+                              <form method="POST" action="{{ route('admin.devices.reset', $dev) }}" class="inline">
+                                @csrf
+                                <button type="submit" class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 font-sans text-[10px] font-bold cursor-pointer">
+                                  Unbind
+                                </button>
+                              </form>
+                            @endif
+                          </div>
                           @if ($dev->machine_fingerprint)
-                            <form method="POST" action="{{ route('admin.devices.reset', $dev) }}" class="inline">
-                              @csrf
-                              <button type="submit" class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 font-sans text-[10px] font-bold cursor-pointer">
-                                Unbind
-                              </button>
-                            </form>
+                            <div class="adm-muted text-[10px] text-gray-400 leading-relaxed">
+                              PC: <strong class="adm-title">{{ $dev->device_name ?? '-' }}</strong>
+                              • App: v{{ $dev->app_version ?? '1.0.0' }}<br />
+                              ID: <code class="font-mono">{{ $dev->machine_fingerprint }}</code><br />
+                              Bound: {{ $dev->bound_at?->format('d M Y H:i') ?? '-' }}
+                              • Aktif: {{ $dev->last_heartbeat_at ? $dev->last_heartbeat_at->diffForHumans() : '-' }}
+                            </div>
                           @endif
                         </div>
                       @endforeach
@@ -398,9 +411,24 @@
                       {{ $dev->is_active ? 'Aktif' : 'Nonaktif' }}
                     </span>
                   </div>
-                  <div class="adm-muted text-xs text-gray-400 mt-1">
-                    {{ $dev->device_name ?? 'Booth' }} •
-                    {{ $dev->machine_fingerprint ? 'Terikat PC (' . Str::limit($dev->machine_fingerprint, 16) . ')' : 'Belum diikat ke PC' }}
+                  <div class="adm-muted text-xs text-gray-400 mt-1.5 space-y-0.5">
+                    <div>
+                      <strong class="adm-title">{{ $dev->device_name ?? 'Booth' }}</strong>
+                      • {{ $dev->machine_fingerprint ? 'Terikat ke PC' : 'Belum diikat ke PC' }}
+                      @if ($dev->last_heartbeat_at && $dev->last_heartbeat_at->gt(now()->subMinutes(5)))
+                        <span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Online</span>
+                      @endif
+                    </div>
+                    @if ($dev->machine_fingerprint)
+                      <div class="text-[11px]">
+                        Fingerprint: <code class="font-mono">{{ $dev->machine_fingerprint }}</code>
+                      </div>
+                      <div class="text-[11px]">
+                        Versi App: v{{ $dev->app_version ?? '1.0.0' }} •
+                        Bound: {{ $dev->bound_at?->format('d M Y H:i') ?? '-' }} •
+                        Terakhir Aktif: {{ $dev->last_heartbeat_at ? $dev->last_heartbeat_at->diffForHumans() : '-' }}
+                      </div>
+                    @endif
                   </div>
                 </div>
                 @if ($user->isTenant())
