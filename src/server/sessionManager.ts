@@ -543,14 +543,92 @@ export class SessionManager {
       await saas.saveSyncedSession(payload);
     }
 
-    // Also push to remote Cloud Hosting if CLOUD_API_URL is configured
+    // Push completed session (Transaction + Final Photos) to Laravel Cloud API if configured
     const cloudUrl = process.env.CLOUD_API_URL;
+    const token = localLic.license?.token;
     if (cloudUrl) {
-      await fetch(`${cloudUrl.replace(/\/$/, '')}/api/v1/sync/session`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      }).catch(() => {});
+      const base = cloudUrl.replace(/\/$/, '');
+      if (token) {
+        const orderId = session.payment?.orderId || `SES-${session.id}`;
+        const txStatus = session.payment?.status || (session.payment?.voucherCode ? 'VOUCHER' : 'PAID');
+        const txProvider = session.payment?.provider || (session.payment?.voucherCode ? 'voucher' : 'free');
+
+        try {
+          await fetch(`${base}/api/v1/transactions/create`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              order_id: orderId,
+              session_uid: session.id,
+              amount: session.payment?.amount ?? 0,
+              original_amount: session.payment?.originalAmount ?? session.payment?.amount ?? 0,
+              discount_amount: session.payment?.discountAmount ?? 0,
+              voucher_code: session.payment?.voucherCode || null,
+              provider: txProvider,
+              status: txStatus,
+              paid_at: new Date(session.payment?.paidAt || session.createdAt || Date.now()).toISOString(),
+            }),
+            signal: AbortSignal.timeout(8000),
+          });
+        } catch (err: any) {
+          console.warn('[Sync] Laravel transaction sync warning:', err?.message);
+        }
+
+        try {
+          if (session.printPath && fs.existsSync(session.printPath)) {
+            const tpl = TemplateCompositor.getTemplate(session.templateId);
+            const form = new FormData();
+            form.append('session_uid', session.id);
+            form.append('order_id', orderId);
+            form.append('template_id', session.templateId);
+            form.append('strip_count', String(tpl?.stripCount === 1 ? 1 : 2));
+            form.append('pose_count', String(session.poseCount || 3));
+            form.append('color_filter', session.filter || 'original');
+            form.append(
+              'print_file',
+              new Blob([fs.readFileSync(session.printPath)], { type: 'image/jpeg' }),
+              'print_4x6.jpg'
+            );
+
+            if (session.singleStripPath && fs.existsSync(session.singleStripPath)) {
+              form.append(
+                'strip_file',
+                new Blob([fs.readFileSync(session.singleStripPath)], { type: 'image/jpeg' }),
+                'strip.jpg'
+              );
+            }
+            if (session.boomerangMp4Path && fs.existsSync(session.boomerangMp4Path)) {
+              form.append(
+                'boomerang_file',
+                new Blob([fs.readFileSync(session.boomerangMp4Path)], { type: 'video/mp4' }),
+                'boomerang.mp4'
+              );
+            }
+
+            await fetch(`${base}/api/v1/photos/upload`, {
+              method: 'POST',
+              headers: {
+                Accept: 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: form,
+              signal: AbortSignal.timeout(20000),
+            });
+          }
+        } catch (err: any) {
+          console.warn('[Sync] Laravel photo upload warning:', err?.message);
+        }
+      } else {
+        await fetch(`${base}/api/v1/sync/session`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+      }
     }
   }
 }
