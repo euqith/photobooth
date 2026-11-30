@@ -765,14 +765,18 @@ app.get('/share/:sessionId', async (req, res) => {
   `);
 });
 
-// Generate QR Code for active session (Points to Public Hosting URL, never local IP)
+// Generate QR Code for active session (Uses Public Hosting URL in prod, or LAN IP:PORT when testing locally)
 app.get('/api/qr/:sessionId', async (req, res) => {
   const { sessionId } = req.params;
-  const publicBase = (
-    process.env.PUBLIC_SHARE_URL ||
-    process.env.CLOUD_API_URL ||
-    'https://photoez.id'
-  ).replace(/\/$/, '');
+  const configuredShare = (process.env.PUBLIC_SHARE_URL || '').trim().replace(/\/$/, '');
+  const isLocalConfigured =
+    !configuredShare ||
+    configuredShare.includes('127.0.0.1') ||
+    configuredShare.includes('localhost');
+
+  const publicBase = isLocalConfigured
+    ? `http://${getLocalIp()}:${PORT}`
+    : configuredShare;
   const shareUrl = `${publicBase}/share/${sessionId}`;
 
   try {
