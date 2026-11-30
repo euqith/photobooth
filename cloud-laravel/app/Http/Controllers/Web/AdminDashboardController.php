@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -238,6 +239,61 @@ class AdminDashboardController extends Controller
 
         return redirect()->route('admin.dashboard', ['tab' => 'settings'])
             ->with('success', 'Pengaturan booth & pembayaran berhasil disimpan.');
+    }
+
+    public function testMidtrans(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isTenant(), 403);
+
+        $tenant = Tenant::findOrFail($user->tenant_id);
+        $serverKey = trim((string) data_get($tenant->booth_settings, 'payment.midtransServerKey', ''));
+        $sessionPrice = max(1000, (int) data_get($tenant->booth_settings, 'payment.sessionPrice', 35000));
+
+        if ($serverKey === '') {
+            return redirect()->route('admin.dashboard', ['tab' => 'settings'])
+                ->withErrors(['midtrans' => 'Isi dan simpan Midtrans Server Key (Sandbox) terlebih dahulu sebelum melakukan tes koneksi.']);
+        }
+
+        $testOrderId = 'TEST-'.strtoupper(Str::random(8));
+
+        try {
+            $response = Http::withBasicAuth($serverKey, '')
+                ->acceptJson()
+                ->timeout(15)
+                ->post('https://api.sandbox.midtrans.com/v2/charge', [
+                    'payment_type' => 'qris',
+                    'transaction_details' => [
+                        'order_id' => $testOrderId,
+                        'gross_amount' => $sessionPrice,
+                    ],
+                ]);
+
+            $payload = $response->json() ?? [];
+            $statusCode = (string) ($payload['status_code'] ?? '');
+
+            if (! $response->successful() || ! in_array($statusCode, ['200', '201'], true)) {
+                $msg = $payload['status_message'] ?? 'Server Key Sandbox tidak valid atau ditolak Midtrans.';
+
+                return redirect()->route('admin.dashboard', ['tab' => 'settings'])
+                    ->withErrors(['midtrans' => "Midtrans Sandbox gagal ({$statusCode}): {$msg}"]);
+            }
+
+            $qrImageUrl = collect($payload['actions'] ?? [])
+                ->firstWhere('name', 'generate-qr-code')['url'] ?? null;
+
+            return redirect()->route('admin.dashboard', ['tab' => 'settings'])
+                ->with('success', "Koneksi Midtrans Sandbox berhasil! QRIS uji coba dibuat ({$testOrderId}).")
+                ->with('midtrans_test', [
+                    'order_id' => $testOrderId,
+                    'amount' => $sessionPrice,
+                    'qr_image_url' => $qrImageUrl,
+                    'qr_string' => $payload['qr_string'] ?? null,
+                ]);
+        } catch (\Throwable $e) {
+            return redirect()->route('admin.dashboard', ['tab' => 'settings'])
+                ->withErrors(['midtrans' => 'Gagal menghubungi Midtrans Sandbox: '.$e->getMessage()]);
+        }
     }
 
     public function updatePin(Request $request): RedirectResponse

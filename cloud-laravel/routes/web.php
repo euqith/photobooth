@@ -24,5 +24,6 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('/devices/generate', [AdminDashboardController::class, 'generateDeviceKey'])->name('devices.generate');
     Route::post('/devices/{device}/reset', [AdminDashboardController::class, 'resetDeviceBinding'])->name('devices.reset');
     Route::post('/settings', [AdminDashboardController::class, 'updateBoothSettings'])->name('settings.update');
+    Route::post('/settings/test-midtrans', [AdminDashboardController::class, 'testMidtrans'])->name('settings.test-midtrans');
     Route::post('/pin', [AdminDashboardController::class, 'updatePin'])->name('pin.update');
 });

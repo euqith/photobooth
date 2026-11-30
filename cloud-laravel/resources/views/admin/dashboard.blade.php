@@ -446,6 +446,50 @@
             </button>
           </form>
         </div>
+
+        {{-- Card Uji Koneksi Midtrans Sandbox --}}
+        <div class="adm-card p-6 rounded-3xl bg-[#111827] border border-gray-800 max-w-2xl space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="adm-title text-sm font-bold uppercase tracking-wider">Uji Koneksi Midtrans</h3>
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-bold">
+                  SANDBOX
+                </span>
+              </div>
+              <p class="adm-muted text-xs text-gray-400 mt-1">
+                Tes keaslian Server Key Sandbox langsung ke API Midtrans dan hasilkan QRIS uji coba.
+              </p>
+            </div>
+            <form method="POST" action="{{ route('admin.settings.test-midtrans') }}">
+              @csrf
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap">
+                Test Koneksi Midtrans Sandbox
+              </button>
+            </form>
+          </div>
+
+          @if (session('midtrans_test'))
+            @php $mt = session('midtrans_test'); @endphp
+            <div class="adm-subcard p-4 rounded-2xl bg-[#161F30] border border-emerald-500/30 flex flex-col sm:flex-row items-center gap-4">
+              @if (! empty($mt['qr_image_url']))
+                <img src="{{ $mt['qr_image_url'] }}" alt="QRIS Sandbox Test" class="w-36 h-36 rounded-xl bg-white p-2 shrink-0" />
+              @endif
+              <div class="space-y-1.5 text-xs">
+                <div class="text-emerald-400 font-bold">QRIS Sandbox Siap Diuji!</div>
+                <div>Order ID: <span class="font-mono font-bold">{{ $mt['order_id'] }}</span></div>
+                <div>Nominal: <span class="font-bold">Rp {{ number_format($mt['amount'], 0, ',', '.') }}</span></div>
+                <p class="adm-muted text-[11px] text-gray-400">
+                  Salin URL gambar QR atau buka Simulator QRIS Midtrans Sandbox untuk mensimulasikan pembayaran.
+                </p>
+                <a href="https://simulator.sandbox.midtrans.com/qris/index" target="_blank" rel="noreferrer"
+                  class="inline-block mt-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
+                  Buka Simulator QRIS Sandbox &rarr;
+                </a>
+              </div>
+            </div>
+          @endif
+        </div>
       @endif
 
       {{-- TAB: CHANGE PIN --}}
