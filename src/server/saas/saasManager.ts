@@ -787,7 +787,7 @@ export class SaasManager {
 
     // If running on Local Kiosk PC with CLOUD_API_URL configured, verify against Cloud Hosting API first
     const cloudUrl = process.env.CLOUD_API_URL;
-    if (cloudUrl && !this.pool) {
+    if (cloudUrl && process.env.CLOUD_MODE !== 'true') {
       const base = cloudUrl.replace(/\/$/, '');
       const laravelRes = await fetch(`${base}/api/v1/auth/device`, {
         method: 'POST',
@@ -974,7 +974,7 @@ export class SaasManager {
 
     const now = Date.now();
     const cloudUrl = process.env.CLOUD_API_URL;
-    if (cloudUrl && !this.pool) {
+    if (cloudUrl && process.env.CLOUD_MODE !== 'true') {
       try {
         const base = cloudUrl.replace(/\/$/, '');
         if (local.token) {
