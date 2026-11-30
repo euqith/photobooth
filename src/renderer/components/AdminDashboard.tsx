@@ -2274,6 +2274,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
+                  {/* Syarat & Panduan Upload Template */}
+                  <div className="p-4 bg-[#161F30] border border-indigo-500/30 rounded-2xl space-y-2.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-indigo-300 uppercase tracking-wider">
+                      <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
+                      <span>Syarat & Panduan Upload Template Strip</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-gray-300 leading-relaxed">
+                      <ul className="space-y-1.5 list-disc list-inside">
+                        <li>
+                          <strong className="text-white">Format & Ukuran:</strong> File wajib <strong className="text-pink-400">PNG</strong> (maks. 35 MB), resolusi rekomendasi <strong className="text-white">1333 × 1999 px</strong> (rasio 2:3 / kertas 4R 4×6&quot;).
+                        </li>
+                        <li>
+                          <strong className="text-white">Lubang Foto (Slot):</strong> Area foto harus <strong className="text-emerald-400">transparan</strong> (alpha) atau hijau Chroma-Key (<code className="text-emerald-300">#00FF00</code>).
+                        </li>
+                        <li>
+                          <strong className="text-white">Jarak Antar Slot:</strong> Pastikan tiap kotak lubang foto <strong className="text-white">terpisah</strong> (tidak menyatu) dan luasnya minimal 1,5% dari kanvas agar terbaca otomatis.
+                        </li>
+                      </ul>
+                      <ul className="space-y-1.5 list-disc list-inside">
+                        <li>
+                          <strong className="text-white">2 Strip (2×6 × 2):</strong> Posisikan lubang foto berurutan di kolom kiri &amp; kanan secara simetris dari atas ke bawah.
+                        </li>
+                        <li>
+                          <strong className="text-white">1 Strip (Full 4×6):</strong> Lubang foto bebas di kanvas 4×6 (bertumpuk penuh atau grid 2×2); tiap lubang dihitung sebagai pose unik.
+                        </li>
+                        <li>
+                          <strong className="text-white">Auto / Edit Ulang:</strong> Pilih <em>Auto-Deteksi</em> atau atur manual, lalu bisa diubah kapan saja lewat tombol <strong className="text-indigo-300">Atur Strip</strong>.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
                   {templateUploadMessage && (
                     <div className="p-4 bg-emerald-950/60 border border-emerald-500/50 rounded-2xl text-emerald-300 text-xs font-semibold animate-fade-in flex items-center gap-2">
                       <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
