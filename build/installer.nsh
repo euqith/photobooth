@@ -18,6 +18,10 @@
     File "${PROJECT_DIR}\build\redist\digiCamControlsetup.exe"
     nsExec::ExecToLog '"$TEMP\digiCamControlsetup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
     Delete "$TEMP\digiCamControlsetup.exe"
+  ; Ensure ProgramData\digiCamControl is writable by non-admin users so PhotoEZ can enable UseWebserver=true
+  SetShellVarContext all
+  CreateDirectory "$APPDATA\digiCamControl"
+  nsExec::ExecToLog 'icacls "$APPDATA\digiCamControl" /grant Users:(OI)(CI)F /T'
   ClearErrors
 !macroend
 

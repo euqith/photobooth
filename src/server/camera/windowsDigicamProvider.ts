@@ -1,5 +1,5 @@
 import { ICameraProvider, CameraHealth, CaptureResult } from './types';
-import { exec, spawn, ChildProcess } from 'child_process';
+import { exec, spawn } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
 import path from 'path';
@@ -18,7 +18,8 @@ export class WindowsDigicamProvider implements ICameraProvider {
   private isEvfActive = false;
   private evfTimer: NodeJS.Timeout | null = null;
   private isFetchingFrame = false;
-  private launchedProc: ChildProcess | null = null;
+  private ensurePromise: Promise<boolean> | null = null;
+  private lastRestartAttemptAt = 0;
   private cachedModel = 'Canon DSLR (Windows)';
 
   private findDigicamDir(): string | null {
@@ -40,41 +41,101 @@ export class WindowsDigicamProvider implements ICameraProvider {
     return null;
   }
 
+  private getSettingsPaths(): string[] {
+    const paths: string[] = [];
+    // digiCamControl stores settings.xml in SpecialFolder.CommonApplicationData (C:\ProgramData\digiCamControl\settings.xml)
+    const programData = process.env.ProgramData || process.env.ALLUSERSPROFILE || 'C:\\ProgramData';
+    paths.push(path.join(programData, 'digiCamControl', 'settings.xml'));
+    if (process.env.LOCALAPPDATA) {
+      paths.push(path.join(process.env.LOCALAPPDATA, 'digiCamControl', 'settings.xml'));
+    }
+    return paths;
+  }
+
+  private upsertXmlTag(xml: string, tag: string, value: string): { xml: string; changed: boolean } {
+    const re = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, 'i');
+    if (re.test(xml)) {
+      const current = xml.match(re)?.[1]?.trim();
+      if (current?.toLowerCase() === value.toLowerCase()) {
+        return { xml, changed: false };
+      }
+      return { xml: xml.replace(re, `<${tag}>${value}</${tag}>`), changed: true };
+    }
+    if (/<\/Settings>/i.test(xml)) {
+      return {
+        xml: xml.replace(/<\/Settings>/i, `  <${tag}>${value}</${tag}>\n</Settings>`),
+        changed: true,
+      };
+    }
+    return { xml, changed: false };
+  }
+
   /**
-   * Ensure digiCamControl's local HTTP webserver (port 5513) is enabled in settings.xml
-   * before launching CameraControl.exe.
+   * Ensure digiCamControl's settings.xml enables UseWebserver, AllowWebserverActions,
+   * WebserverPort=5513, StartMinimized, and MinimizeToTrayIcon so it stays hidden in tray.
    */
-  private ensureWebserverEnabledInConfig(): void {
+  private ensureWebserverEnabledInConfig(): boolean {
+    let anyChanged = false;
+    const desiredTags: Array<[string, string]> = [
+      ['UseWebserver', 'true'],
+      ['AllowWebserverActions', 'true'],
+      ['WebserverPort', '5513'],
+      ['MinimizeToTrayIcon', 'true'],
+      ['StartMinimized', 'true'],
+    ];
+
+    for (const settingsFile of this.getSettingsPaths()) {
+      try {
+        const cfgDir = path.dirname(settingsFile);
+        if (!fs.existsSync(settingsFile)) {
+          fs.mkdirSync(cfgDir, { recursive: true });
+          const tagsXml = desiredTags.map(([k, v]) => `  <${k}>${v}</${k}>`).join('\n');
+          fs.writeFileSync(
+            settingsFile,
+            `<?xml version="1.0" encoding="utf-8"?>\n<Settings>\n${tagsXml}\n</Settings>\n`,
+            'utf-8'
+          );
+          anyChanged = true;
+          continue;
+        }
+
+        let xml = fs.readFileSync(settingsFile, 'utf-8');
+        let fileChanged = false;
+        for (const [tag, val] of desiredTags) {
+          const res = this.upsertXmlTag(xml, tag, val);
+          xml = res.xml;
+          if (res.changed) fileChanged = true;
+        }
+        if (fileChanged) {
+          fs.writeFileSync(settingsFile, xml, 'utf-8');
+          anyChanged = true;
+        }
+      } catch (err) {
+        console.warn(`[WindowsDigicam] Could not update ${settingsFile}:`, err);
+      }
+    }
+    return anyChanged;
+  }
+
+  private async isProcessRunning(): Promise<boolean> {
+    if (process.platform !== 'win32') return false;
     try {
-      const localAppData = process.env.LOCALAPPDATA;
-      if (!localAppData) return;
-      const cfgDir = path.join(localAppData, 'digiCamControl');
-      const settingsFile = path.join(cfgDir, 'settings.xml');
+      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq CameraControl.exe" /NH', {
+        timeout: 2500,
+      });
+      return /CameraControl\.exe/i.test(stdout);
+    } catch {
+      return false;
+    }
+  }
 
-      if (!fs.existsSync(settingsFile)) {
-        fs.mkdirSync(cfgDir, { recursive: true });
-        fs.writeFileSync(
-          settingsFile,
-          `<?xml version="1.0" encoding="utf-8"?>\n<Settings>\n  <StartWebServer>true</StartWebServer>\n  <WebserverPort>5513</WebserverPort>\n  <MinimizeToTrayIcon>true</MinimizeToTrayIcon>\n  <StartMinimized>true</StartMinimized>\n</Settings>\n`,
-          'utf-8'
-        );
-        return;
-      }
-
-      let xml = fs.readFileSync(settingsFile, 'utf-8');
-      let changed = false;
-      if (/<StartWebServer>false<\/StartWebServer>/i.test(xml)) {
-        xml = xml.replace(/<StartWebServer>false<\/StartWebServer>/i, '<StartWebServer>true</StartWebServer>');
-        changed = true;
-      } else if (!/<StartWebServer>/i.test(xml) && /<\/Settings>/i.test(xml)) {
-        xml = xml.replace(/<\/Settings>/i, '  <StartWebServer>true</StartWebServer>\n</Settings>');
-        changed = true;
-      }
-      if (changed) {
-        fs.writeFileSync(settingsFile, xml, 'utf-8');
-      }
-    } catch (err) {
-      console.warn('[WindowsDigicam] Could not update settings.xml:', err);
+  private async killExistingProcess(): Promise<void> {
+    if (process.platform !== 'win32') return;
+    try {
+      await execAsync('taskkill /F /IM CameraControl.exe /T', { timeout: 3000 });
+      await new Promise((r) => setTimeout(r, 700));
+    } catch {
+      // ignore if not running
     }
   }
 
@@ -89,36 +150,73 @@ export class WindowsDigicamProvider implements ICameraProvider {
     }
   }
 
+  private async launchMinimized(exe: string, dir: string): Promise<void> {
+    const escapedExe = exe.replace(/'/g, "''");
+    const escapedDir = dir.replace(/'/g, "''");
+    const child = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        `Start-Process -FilePath '${escapedExe}' -WorkingDirectory '${escapedDir}' -WindowStyle Minimized`,
+      ],
+      { detached: true, stdio: 'ignore', windowsHide: true }
+    );
+    child.unref();
+  }
+
   private async ensureWebserverRunning(): Promise<boolean> {
     if (await this.isWebserverUp()) return true;
+    if (this.ensurePromise) return this.ensurePromise;
 
-    const dir = this.findDigicamDir();
-    if (!dir) return false;
+    this.ensurePromise = (async () => {
+      try {
+        if (await this.isWebserverUp()) return true;
 
-    const exe = path.join(dir, 'CameraControl.exe');
-    if (!fs.existsSync(exe)) return false;
+        const dir = this.findDigicamDir();
+        if (!dir) return false;
+        const exe = path.join(dir, 'CameraControl.exe');
+        if (!fs.existsSync(exe)) return false;
 
-    this.ensureWebserverEnabledInConfig();
+        this.ensureWebserverEnabledInConfig();
 
-    try {
-      this.launchedProc = spawn(exe, [], {
-        cwd: dir,
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-      });
-      this.launchedProc.unref();
-    } catch (err) {
-      console.error('[WindowsDigicam] Failed to launch CameraControl.exe:', err);
-      return false;
-    }
+        const alreadyRunning = await this.isProcessRunning();
+        if (alreadyRunning) {
+          // Give it a brief moment in case it's still booting
+          for (let i = 0; i < 4; i++) {
+            await new Promise((r) => setTimeout(r, 500));
+            if (await this.isWebserverUp()) return true;
+          }
+          // Still running without webserver (e.g., started before UseWebserver=true): restart once cleanly
+          const now = Date.now();
+          if (now - this.lastRestartAttemptAt > 30_000) {
+            this.lastRestartAttemptAt = now;
+            await this.killExistingProcess();
+            this.ensureWebserverEnabledInConfig();
+            await this.launchMinimized(exe, dir);
+          } else {
+            return false;
+          }
+        } else {
+          await this.launchMinimized(exe, dir);
+        }
 
-    // Wait up to 10s for webserver to start listening
-    for (let i = 0; i < 20; i++) {
-      await new Promise((r) => setTimeout(r, 500));
-      if (await this.isWebserverUp()) return true;
-    }
-    return false;
+        // Wait up to 12s for webserver to start listening
+        for (let i = 0; i < 24; i++) {
+          await new Promise((r) => setTimeout(r, 500));
+          if (await this.isWebserverUp()) return true;
+        }
+        return false;
+      } finally {
+        this.ensurePromise = null;
+      }
+    })();
+
+    return this.ensurePromise;
   }
 
   private async fetchSessionInfo(): Promise<{ connected: boolean; model: string; lastCaptured?: string }> {
@@ -141,7 +239,6 @@ export class WindowsDigicamProvider implements ICameraProvider {
         return { connected: true, model: this.cachedModel, lastCaptured };
       }
 
-      // Some digiCamControl versions expose active camera via ?cmd=GetCommand&param1=camera
       const camRes = await fetch(`${WEBSERVER_URL}/?cmd=GetCommand&param1=camera`, {
         signal: AbortSignal.timeout(1500),
       }).catch(() => null);
@@ -197,7 +294,7 @@ export class WindowsDigicamProvider implements ICameraProvider {
         connected: Boolean(up),
         model: `${wiaName}${up ? '' : ' (Menunggu digiCamControl)'}`,
         isLiveViewActive: false,
-        lastError: up ? undefined : 'Komponen digiCamControl belum aktif.',
+        lastError: up ? undefined : 'Webserver digiCamControl (port 5513) belum aktif.',
         temperatureSafe: true,
       };
     }
@@ -286,7 +383,6 @@ export class WindowsDigicamProvider implements ICameraProvider {
       }
 
       if (capturedFile) {
-        // If digiCamControl returned an absolute local path that exists on disk, copy it directly
         if (fs.existsSync(capturedFile)) {
           fs.copyFileSync(capturedFile, targetPath);
         } else {
@@ -309,7 +405,7 @@ export class WindowsDigicamProvider implements ICameraProvider {
       }
     }
 
-    // Fallback: CameraControlCmd.exe CLI
+    // Fallback: CameraControlCmd.exe CLI (no GUI)
     const dir = this.findDigicamDir();
     const cmdExe = dir ? path.join(dir, 'CameraControlCmd.exe') : '';
     if (cmdExe && fs.existsSync(cmdExe)) {
