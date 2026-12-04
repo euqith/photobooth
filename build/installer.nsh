@@ -22,6 +22,10 @@
   SetShellVarContext all
   CreateDirectory "$APPDATA\digiCamControl"
   nsExec::ExecToLog 'icacls "$APPDATA\digiCamControl" /grant Users:(OI)(CI)F /T'
+  ; Pre-allow CameraControl.exe through Windows Firewall so user never gets a firewall prompt
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="PhotoEZ Camera Bridge"'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="PhotoEZ Camera Bridge" dir=in action=allow program="$PROGRAMFILES32\digiCamControl\CameraControl.exe" enable=yes profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="PhotoEZ Camera Bridge 64" dir=in action=allow program="$PROGRAMFILES64\digiCamControl\CameraControl.exe" enable=yes profile=any'
   ClearErrors
 !macroend
 

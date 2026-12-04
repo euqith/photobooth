@@ -83,6 +83,7 @@ export class WindowsDigicamProvider implements ICameraProvider {
       ['MinimizeToTrayIcon', 'true'],
       ['StartMinimized', 'true'],
       ['HideTrayNotifications', 'true'],
+      ['ShowWelcomeScreen', 'false'],
     ];
 
     for (const settingsFile of this.getSettingsPaths()) {
@@ -220,10 +221,13 @@ export class WindowsDigicamProvider implements ICameraProvider {
           await this.launchMinimized(exe, dir);
         }
 
-        // Wait up to 12s for webserver to start listening
-        for (let i = 0; i < 24; i++) {
+        // Wait up to 20s for webserver to start listening on cold boot
+        for (let i = 0; i < 40; i++) {
           await new Promise((r) => setTimeout(r, 500));
-          if (await this.isWebserverUp()) return true;
+          if (await this.isWebserverUp()) {
+            void this.hideWindowIfVisible();
+            return true;
+          }
         }
         return false;
       } finally {
@@ -259,10 +263,18 @@ export class WindowsDigicamProvider implements ICameraProvider {
       }).catch(() => null);
       if (camRes?.ok) {
         const text = (await camRes.text()).trim();
-        if (text && !/error|none/i.test(text)) {
+        const isHtml = text.startsWith('<') || /<!doctype|<html/i.test(text);
+        if (text && !isHtml && text.length < 120 && !/error|none/i.test(text)) {
           this.cachedModel = text;
           return { connected: true, model: text, lastCaptured };
         }
+      }
+
+      // Fallback: webserver is UP, check WIA for connected Canon/DSLR model name
+      const wiaName = await this.detectWiaCameraName();
+      if (wiaName) {
+        this.cachedModel = wiaName;
+        return { connected: true, model: wiaName, lastCaptured };
       }
 
       return { connected: false, model: 'Belum ada kamera DSLR terhubung' };
