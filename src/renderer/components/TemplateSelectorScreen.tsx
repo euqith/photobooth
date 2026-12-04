@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { TemplateMetadata } from '../../shared/types';
-import { Check, Camera, Sparkles, Filter } from 'lucide-react';
+import { Check, Camera, Sparkles, Clock } from 'lucide-react';
 
 interface TemplateSelectorProps {
   templates: TemplateMetadata[];
@@ -18,23 +18,32 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
   onCancel,
 }) => {
   const [filterPose, setFilterPose] = useState<number | 'all'>('all');
-  const [timeoutSeconds, setTimeoutSeconds] = useState(60);
+  const [timeoutSeconds, setTimeoutSeconds] = useState(120);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+  const onCancelRef = useRef(onCancel);
 
-  // Auto return to idle if inactive for 60 seconds
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
+
+  // Auto return to idle if inactive for 2 minutes (120 seconds)
   useEffect(() => {
     const timer = setInterval(() => {
       setTimeoutSeconds((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          onCancel();
+          onCancelRef.current();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [onCancel]);
+  }, []);
+
+  const templateTimerFormatted = `${Math.floor(timeoutSeconds / 60)
+    .toString()
+    .padStart(2, '0')}:${(timeoutSeconds % 60).toString().padStart(2, '0')}`;
 
   const availablePoseCounts = Array.from(new Set(templates.map((t) => t.poseCount))).sort((a, b) => a - b);
 
@@ -77,8 +86,12 @@ export const TemplateSelectorScreen: React.FC<TemplateSelectorProps> = ({
             ))}
           </div>
 
-          <div className="px-3.5 py-2 bg-gray-900 border border-gray-800 rounded-xl text-xs font-mono text-gray-400">
-            Auto-reset: <span className="text-pink-400 font-bold">{timeoutSeconds}s</span>
+          <div className="px-5 py-2.5 bg-rose-500/15 border-2 border-rose-500/60 rounded-2xl flex items-center gap-2.5 shadow-lg shadow-rose-500/15">
+            <Clock className="w-5 h-5 text-rose-400 animate-pulse" />
+            <span className="text-sm font-bold text-gray-200">Sisa Waktu:</span>
+            <span className="text-2xl font-mono font-black text-rose-400 tracking-wider">
+              {templateTimerFormatted}
+            </span>
           </div>
         </div>
       </div>

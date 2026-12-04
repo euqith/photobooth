@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { RotateCcw, Check, Sparkles } from 'lucide-react';
+import { RotateCcw, Check, Sparkles, Clock } from 'lucide-react';
 import { SlotBox } from '../../shared/types';
 
 interface ShotReviewModalProps {
@@ -21,7 +21,7 @@ export const ShotReviewModal: React.FC<ShotReviewModalProps> = ({
   onRetake,
   onAccept,
 }) => {
-  const [autoSeconds, setAutoSeconds] = useState(4);
+  const [autoSeconds, setAutoSeconds] = useState(10);
   const onAcceptRef = useRef(onAccept);
   const hasTriggeredRef = useRef(false);
 
@@ -35,9 +35,9 @@ export const ShotReviewModal: React.FC<ShotReviewModalProps> = ({
     onAcceptRef.current = onAccept;
   }, [onAccept]);
 
-  // Auto accept after 4 seconds (safe against StrictMode double-invoke & re-renders)
+  // Auto accept after 10 seconds (safe against StrictMode double-invoke & re-renders)
   useEffect(() => {
-    setAutoSeconds(4);
+    setAutoSeconds(10);
     hasTriggeredRef.current = false;
 
     const timer = setInterval(() => {
@@ -84,8 +84,10 @@ export const ShotReviewModal: React.FC<ShotReviewModalProps> = ({
             Hasil Pose {currentPose + 1} dari {totalPoses}
           </h2>
         </div>
-        <div className="px-4 py-2 bg-gray-900 border border-gray-800 rounded-xl text-sm font-mono text-gray-300">
-          Lanjut otomatis dalam: <span className="text-pink-400 font-bold">{autoSeconds}s</span>
+        <div className="px-5 py-2.5 bg-pink-500/15 border-2 border-pink-500/60 rounded-2xl flex items-center gap-2.5 shadow-lg shadow-pink-500/20">
+          <Clock className="w-5 h-5 text-pink-400 animate-pulse" />
+          <span className="text-sm font-bold text-gray-200">Lanjut otomatis:</span>
+          <span className="text-2xl font-mono font-black text-pink-400">{autoSeconds}s</span>
         </div>
       </div>
 

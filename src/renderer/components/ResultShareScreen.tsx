@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Printer, QrCode, Sparkles, Check, Home, Plus, Minus } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Printer, QrCode, Sparkles, Check, Home, Plus, Minus, Clock } from 'lucide-react';
 import { ColorFilter } from '../../shared/types';
 
 interface ResultShareScreenProps {
@@ -24,22 +24,35 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
   const [printSuccess, setPrintSuccess] = useState(false);
   const [qrCodeDataUri, setQrCodeDataUri] = useState<string | null>(null);
   const [qrUrl, setQrUrl] = useState<string>('');
-  const [autoDoneSeconds, setAutoDoneSeconds] = useState(60);
+  // Timer 2 menit (120 detik) baru berjalan setelah tombol Print ditekan
+  const [autoDoneSeconds, setAutoDoneSeconds] = useState<number | null>(null);
+  const onDoneRef = useRef(onDone);
 
-  // Auto return to home
   useEffect(() => {
+    onDoneRef.current = onDone;
+  }, [onDone]);
+
+  const timerStarted = autoDoneSeconds !== null;
+
+  useEffect(() => {
+    if (!timerStarted) return;
     const timer = setInterval(() => {
       setAutoDoneSeconds((prev) => {
-        if (prev <= 1) {
+        if (prev === null || prev <= 1) {
           clearInterval(timer);
-          onDone();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [onDone]);
+  }, [timerStarted]);
+
+  useEffect(() => {
+    if (autoDoneSeconds === 0) {
+      onDoneRef.current();
+    }
+  }, [autoDoneSeconds]);
 
   // Fetch QR Code data for mobile sharing
   useEffect(() => {
@@ -57,11 +70,20 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
   const handlePrint = () => {
     setIsPrinting(true);
     onPrint(copies);
+    // Mulai (atau reset) timer 2 menit (120 detik) setelah tombol Print ditekan
+    setAutoDoneSeconds(120);
     setTimeout(() => {
       setIsPrinting(false);
       setPrintSuccess(true);
     }, 2500);
   };
+
+  const doneTimerFormatted =
+    autoDoneSeconds !== null
+      ? `${Math.floor(autoDoneSeconds / 60)
+          .toString()
+          .padStart(2, '0')}:${(autoDoneSeconds % 60).toString().padStart(2, '0')}`
+      : null;
 
   const printImageUrl = `/output/sessions/${sessionId}/print_4x6_2up.jpg?t=${Date.now()}`;
 
@@ -83,9 +105,15 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
           </h1>
         </div>
         <div className="flex items-center gap-4">
-          <div className="px-4 py-2 bg-gray-900 border border-gray-800 rounded-xl text-sm font-mono text-gray-400">
-            Kembali ke awal: <span className="text-pink-400 font-bold">{autoDoneSeconds}s</span>
-          </div>
+          {doneTimerFormatted !== null && (
+            <div className="px-5 py-2.5 bg-emerald-500/15 border-2 border-emerald-500/60 rounded-2xl flex items-center gap-2.5 shadow-lg shadow-emerald-500/15">
+              <Clock className="w-5 h-5 text-emerald-400 animate-pulse" />
+              <span className="text-sm font-bold text-gray-200">Kembali ke awal:</span>
+              <span className="text-2xl font-mono font-black text-emerald-400 tracking-wider">
+                {doneTimerFormatted}
+              </span>
+            </div>
+          )}
           <button
             onClick={onDone}
             className="flex items-center gap-2 px-6 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-2xl font-semibold transition-all active:scale-95"

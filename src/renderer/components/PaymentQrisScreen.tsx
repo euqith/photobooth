@@ -243,8 +243,8 @@ export const PaymentQrisScreen: React.FC<PaymentQrisScreenProps> = ({
           </div>
 
           {/* Visible Payment Countdown Timer */}
-          <div className="flex items-center gap-1 px-2.5 py-1 bg-rose-50 border border-rose-200 rounded-full text-rose-600 font-mono font-bold text-[11px]">
-            <Clock className="w-3 h-3 text-rose-500 animate-spin" style={{ animationDuration: '6s' }} />
+          <div className="flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-50 border-2 border-rose-300 rounded-full text-rose-600 font-mono font-extrabold text-sm shadow-sm">
+            <Clock className="w-4 h-4 text-rose-500 animate-spin" style={{ animationDuration: '6s' }} />
             <span>{timeFormatted}</span>
           </div>
         </div>
