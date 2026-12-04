@@ -2,6 +2,7 @@ import { ICameraProvider, CameraHealth, CaptureResult } from './types';
 import { exec, spawn } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const execAsync = promisify(exec);
@@ -343,7 +344,7 @@ export class WindowsDigicamProvider implements ICameraProvider {
     }
 
     this.isEvfActive = true;
-    await fetch(`${WEBSERVER_URL}/?cmd=LiveViewWnd_Show`, {
+    await fetch(`${WEBSERVER_URL}/?CMD=LiveViewWnd_Show`, {
       signal: AbortSignal.timeout(3000),
     }).catch(() => {});
 
@@ -369,6 +370,50 @@ export class WindowsDigicamProvider implements ICameraProvider {
     }, 50);
   }
 
+  private findNewestJpgInDir(rootDir: string, minMtimeMs: number): { filePath: string; mtimeMs: number; size: number } | null {
+    if (!rootDir || !fs.existsSync(rootDir)) return null;
+    let newest: { filePath: string; mtimeMs: number; size: number } | null = null;
+
+    const walk = (dir: string, depth: number) => {
+      if (depth > 3) return;
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const ent of entries) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          walk(full, depth + 1);
+        } else if (ent.isFile() && /\.(jpe?g)$/i.test(ent.name)) {
+          try {
+            const st = fs.statSync(full);
+            if (st.mtimeMs >= minMtimeMs && st.size > 30_000) {
+              if (!newest || st.mtimeMs > newest.mtimeMs) {
+                newest = { filePath: full, mtimeMs: st.mtimeMs, size: st.size };
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    };
+
+    walk(rootDir, 0);
+    return newest;
+  }
+
+  private getDigicamPicturesDirs(): string[] {
+    const dirs = [
+      path.join(os.homedir(), 'Pictures', 'digiCamControl'),
+      process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'Pictures', 'digiCamControl') : '',
+      path.join(process.env.ProgramData || 'C:\\ProgramData', 'digiCamControl', 'Sessions'),
+    ].filter(Boolean);
+    return Array.from(new Set(dirs));
+  }
+
   async stopLiveView(): Promise<void> {
     this.isEvfActive = false;
     if (this.evfTimer) {
@@ -376,8 +421,9 @@ export class WindowsDigicamProvider implements ICameraProvider {
       this.evfTimer = null;
     }
     this.isFetchingFrame = false;
-    await fetch(`${WEBSERVER_URL}/?cmd=LiveViewWnd_Hide`, {
-      signal: AbortSignal.timeout(1500),
+    // Fire-and-forget LiveViewWnd_Hide so capturePhoto isn't delayed by 1.5s
+    void fetch(`${WEBSERVER_URL}/?CMD=LiveViewWnd_Hide`, {
+      signal: AbortSignal.timeout(800),
     }).catch(() => {});
   }
 
@@ -387,64 +433,102 @@ export class WindowsDigicamProvider implements ICameraProvider {
 
     const up = await this.ensureWebserverRunning();
     if (up) {
+      const captureStartMs = Date.now() - 500;
       const before = await this.fetchSessionInfo();
       const prevFile = before.lastCaptured || '';
 
+      // Trigger shutter immediately and sync UI flash cue
       onShutterCue?.();
-      const capRes = await fetch(`${WEBSERVER_URL}/?cmd=Capture`, {
+      const capRes = await fetch(`${WEBSERVER_URL}/?CMD=Capture`, {
         signal: AbortSignal.timeout(12000),
       });
       if (!capRes.ok) {
         throw new Error(`digiCamControl capture gagal (HTTP ${capRes.status})`);
       }
 
-      // Wait up to 8s for new captured file to finish transferring from camera
-      let capturedFile = '';
-      for (let i = 0; i < 32; i++) {
+      // Wait up to 12s for the newly captured JPEG (check both Pictures\digiCamControl disk folder & webserver)
+      for (let i = 0; i < 48; i++) {
         await new Promise((r) => setTimeout(r, 250));
-        const after = await this.fetchSessionInfo();
-        if (after.lastCaptured && after.lastCaptured !== prevFile) {
-          capturedFile = after.lastCaptured;
-          break;
-        }
-      }
 
-      if (capturedFile) {
-        if (fs.existsSync(capturedFile)) {
-          fs.copyFileSync(capturedFile, targetPath);
-        } else {
+        // 1) Check digiCamControl session output folders on disk (fastest & most reliable)
+        for (const picDir of this.getDigicamPicturesDirs()) {
+          const found = this.findNewestJpgInDir(picDir, captureStartMs);
+          if (found) {
+            // Brief settle check so file write from camera USB transfer is 100% finished
+            await new Promise((r) => setTimeout(r, 150));
+            fs.copyFileSync(found.filePath, targetPath);
+            return {
+              filePath: targetPath,
+              width: 0,
+              height: 0,
+              captureTimeMs: Date.now() - start,
+            };
+          }
+        }
+
+        // 2) Also check webserver lastcaptured / session.json
+        const lcRes = await fetch(`${WEBSERVER_URL}/?slc=get&param1=lastcaptured`, {
+          signal: AbortSignal.timeout(1000),
+        }).catch(() => null);
+        let capturedFile = '';
+        if (lcRes?.ok) {
+          const txt = (await lcRes.text()).trim();
+          const isHtml = txt.startsWith('<') || /<!doctype|<html/i.test(txt);
+          if (txt && !isHtml && txt !== prevFile && !/error|none/i.test(txt)) {
+            capturedFile = txt;
+          }
+        }
+        if (!capturedFile) {
+          const after = await this.fetchSessionInfo();
+          if (after.lastCaptured && after.lastCaptured !== prevFile) {
+            capturedFile = after.lastCaptured;
+          }
+        }
+
+        if (capturedFile) {
+          if (fs.existsSync(capturedFile)) {
+            fs.copyFileSync(capturedFile, targetPath);
+            return {
+              filePath: targetPath,
+              width: 0,
+              height: 0,
+              captureTimeMs: Date.now() - start,
+            };
+          }
           const fileName = path.basename(capturedFile);
           const imgRes = await fetch(`${WEBSERVER_URL}/image/${encodeURIComponent(fileName)}`, {
             signal: AbortSignal.timeout(10000),
           });
-          if (!imgRes.ok) {
-            throw new Error(`Gagal mengunduh hasil foto dari digiCamControl (HTTP ${imgRes.status})`);
+          if (imgRes.ok) {
+            fs.writeFileSync(targetPath, Buffer.from(await imgRes.arrayBuffer()));
+            return {
+              filePath: targetPath,
+              width: 0,
+              height: 0,
+              captureTimeMs: Date.now() - start,
+            };
           }
-          fs.writeFileSync(targetPath, Buffer.from(await imgRes.arrayBuffer()));
         }
-
-        return {
-          filePath: targetPath,
-          width: 0,
-          height: 0,
-          captureTimeMs: Date.now() - start,
-        };
       }
+
+      throw new Error('Foto sudah diambil namun file belum diterima dari kamera. Pastikan mode transfer kamera Save to PC.');
     }
 
-    // Fallback: CameraControlCmd.exe CLI (no GUI)
-    const dir = this.findDigicamDir();
-    const cmdExe = dir ? path.join(dir, 'CameraControlCmd.exe') : '';
-    if (cmdExe && fs.existsSync(cmdExe)) {
-      onShutterCue?.();
-      await execAsync(`"${cmdExe}" /filename "${targetPath}" /capture`, { timeout: 20000 });
-      if (fs.existsSync(targetPath)) {
-        return {
-          filePath: targetPath,
-          width: 0,
-          height: 0,
-          captureTimeMs: Date.now() - start,
-        };
+    // Fallback: CameraControlCmd.exe CLI ONLY if CameraControl.exe GUI is not running
+    if (!(await this.isProcessRunning())) {
+      const dir = this.findDigicamDir();
+      const cmdExe = dir ? path.join(dir, 'CameraControlCmd.exe') : '';
+      if (cmdExe && fs.existsSync(cmdExe)) {
+        onShutterCue?.();
+        await execAsync(`"${cmdExe}" /filename "${targetPath}" /capture`, { timeout: 20000 });
+        if (fs.existsSync(targetPath)) {
+          return {
+            filePath: targetPath,
+            width: 0,
+            height: 0,
+            captureTimeMs: Date.now() - start,
+          };
+        }
       }
     }
 

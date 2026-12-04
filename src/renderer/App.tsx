@@ -195,13 +195,16 @@ export const App: React.FC = () => {
       try {
         const blob = new Blob([frameBuffer], { type: 'image/jpeg' });
         const bitmap = await createImageBitmap(blob);
-        if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
-          canvas.width = bitmap.width;
-          canvas.height = bitmap.height;
+        // Keep a high-res 3:2 backing canvas (at least 1620x1080) so low-res EVF frames upscale smoothly instead of looking blocky
+        const targetW = Math.max(1620, bitmap.width);
+        const targetH = Math.round((targetW * bitmap.height) / Math.max(1, bitmap.width));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(bitmap, 0, 0);
+        ctx.drawImage(bitmap, 0, 0, targetW, targetH);
         bitmap.close();
       } catch (err) {
         // frame render error
