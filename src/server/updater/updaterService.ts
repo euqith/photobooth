@@ -177,6 +177,56 @@ export class UpdaterService {
     );
   }
 
+  /** Rate-limit-free fallback via github.com/<repo>/releases/latest redirect + expanded_assets. */
+  private async fetchLatestViaWeb(repo: string): Promise<{
+    rawTag: string;
+    releaseName: string | null;
+    htmlUrl: string | null;
+    assets: Array<{ name: string; size: number; browser_download_url: string }>;
+  }> {
+    const latestRes = await fetch(`https://github.com/${repo}/releases/latest`, {
+      redirect: 'manual',
+      headers: { 'User-Agent': `PhotoEZ-Kiosk/${this.state.currentVersion}` },
+      signal: AbortSignal.timeout(12000),
+    });
+
+    const location = latestRes.headers.get('location') || latestRes.url || '';
+    const tagMatch = location.match(/\/releases\/tag\/([^/?#]+)/);
+    if (!tagMatch?.[1]) {
+      throw new Error(`Tidak dapat membaca tag rilis terbaru (HTTP ${latestRes.status})`);
+    }
+    const rawTag = decodeURIComponent(tagMatch[1]);
+
+    const assetsRes = await fetch(
+      `https://github.com/${repo}/releases/expanded_assets/${encodeURIComponent(rawTag)}`,
+      {
+        headers: { 'User-Agent': `PhotoEZ-Kiosk/${this.state.currentVersion}` },
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    const html = assetsRes.ok ? await assetsRes.text() : '';
+    const assets: Array<{ name: string; size: number; browser_download_url: string }> = [];
+    const seen = new Set<string>();
+    const linkRegex = /href="(\/[^"]+\/releases\/download\/[^"]+)"/g;
+    let m: RegExpExecArray | null;
+    while ((m = linkRegex.exec(html)) !== null) {
+      const relUrl = m[1];
+      const fullUrl = `https://github.com${relUrl}`;
+      const name = path.basename(relUrl.split('?')[0]);
+      if (!seen.has(fullUrl)) {
+        seen.add(fullUrl);
+        assets.push({ name, size: 0, browser_download_url: fullUrl });
+      }
+    }
+
+    return {
+      rawTag,
+      releaseName: rawTag,
+      htmlUrl: `https://github.com/${repo}/releases/tag/${rawTag}`,
+      assets,
+    };
+  }
+
   public async checkForUpdates(): Promise<UpdaterState> {
     if (this.state.status === 'downloading' || this.state.status === 'installing') {
       return this.getState();
@@ -187,6 +237,13 @@ export class UpdaterService {
 
     try {
       const repo = getRepoSlug();
+      let rawTag = '';
+      let releaseName: string | null = null;
+      let releaseNotes: string | null = null;
+      let publishedAt: string | null = null;
+      let htmlUrl: string | null = null;
+      let assets: any[] = [];
+
       const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
         headers: {
           Accept: 'application/vnd.github+json',
@@ -202,22 +259,33 @@ export class UpdaterService {
         return this.getState();
       }
 
-      if (!res.ok) {
-        throw new Error(`GitHub API error (${res.status})`);
+      if (res.ok) {
+        const release: any = await res.json();
+        rawTag = String(release.tag_name || release.name || '').trim();
+        releaseName = release.name || rawTag || null;
+        releaseNotes = release.body ? String(release.body).slice(0, 1200) : null;
+        publishedAt = release.published_at || null;
+        htmlUrl = release.html_url || null;
+        assets = release.assets || [];
+      } else {
+        // Fallback to github.com web endpoints when api.github.com hits 403/429 rate limit
+        const web = await this.fetchLatestViaWeb(repo);
+        rawTag = web.rawTag;
+        releaseName = web.releaseName;
+        htmlUrl = web.htmlUrl;
+        assets = web.assets;
       }
 
-      const release: any = await res.json();
-      const rawTag = String(release.tag_name || release.name || '').trim();
       const latestVersion = rawTag.replace(/^v/i, '');
       const hasNewer = latestVersion ? compareVersions(latestVersion, this.state.currentVersion) > 0 : false;
-      const asset = this.pickAsset(release.assets || []);
+      const asset = this.pickAsset(assets);
 
       this.state.latestVersion = latestVersion || null;
       this.state.updateAvailable = hasNewer;
-      this.state.releaseName = release.name || rawTag || null;
-      this.state.releaseNotes = release.body ? String(release.body).slice(0, 1200) : null;
-      this.state.publishedAt = release.published_at || null;
-      this.state.htmlUrl = release.html_url || null;
+      this.state.releaseName = releaseName;
+      this.state.releaseNotes = releaseNotes;
+      this.state.publishedAt = publishedAt;
+      this.state.htmlUrl = htmlUrl;
       this.state.assetName = asset?.name || null;
       this.state.assetSize = Number(asset?.size || 0);
       this.state.downloadUrl = asset?.browser_download_url || null;
