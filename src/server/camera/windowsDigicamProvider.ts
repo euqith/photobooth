@@ -82,6 +82,7 @@ export class WindowsDigicamProvider implements ICameraProvider {
       ['WebserverPort', '5513'],
       ['MinimizeToTrayIcon', 'true'],
       ['StartMinimized', 'true'],
+      ['HideTrayNotifications', 'true'],
     ];
 
     for (const settingsFile of this.getSettingsPaths()) {
@@ -150,6 +151,17 @@ export class WindowsDigicamProvider implements ICameraProvider {
     }
   }
 
+  private async hideWindowIfVisible(): Promise<void> {
+    if (process.platform !== 'win32') return;
+    const ps =
+      `$sig = '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);'; ` +
+      `$t = Add-Type -MemberDefinition $sig -Name WinShow -Namespace W32 -PassThru; ` +
+      `Get-Process -Name CameraControl -ErrorAction SilentlyContinue | ForEach-Object { if ($_.MainWindowHandle -ne 0) { $t::ShowWindow($_.MainWindowHandle, 0) | Out-Null } }`;
+    await execAsync(`powershell -NoProfile -WindowStyle Hidden -Command "${ps.replace(/"/g, '\\"')}"`, {
+      timeout: 3000,
+    }).catch(() => {});
+  }
+
   private async launchMinimized(exe: string, dir: string): Promise<void> {
     const escapedExe = exe.replace(/'/g, "''");
     const escapedDir = dir.replace(/'/g, "''");
@@ -167,6 +179,9 @@ export class WindowsDigicamProvider implements ICameraProvider {
       { detached: true, stdio: 'ignore', windowsHide: true }
     );
     child.unref();
+    // Hide digiCamControl WPF window completely once it initializes
+    setTimeout(() => { void this.hideWindowIfVisible(); }, 2500);
+    setTimeout(() => { void this.hideWindowIfVisible(); }, 5500);
   }
 
   private async ensureWebserverRunning(): Promise<boolean> {

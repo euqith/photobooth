@@ -102,6 +102,7 @@ export function compareVersions(a: string, b: string): number {
 export class UpdaterService {
   private static instance: UpdaterService;
   private beforeInstallQuitHandler: (() => void) | null = null;
+  private openInstallerHandler: ((filePath: string) => Promise<string>) | null = null;
   private state: UpdaterState;
 
   private constructor() {
@@ -143,6 +144,10 @@ export class UpdaterService {
 
   public setBeforeInstallQuitHandler(handler: () => void): void {
     this.beforeInstallQuitHandler = handler;
+  }
+
+  public setOpenInstallerHandler(handler: (filePath: string) => Promise<string>): void {
+    this.openInstallerHandler = handler;
   }
 
   public getState(): UpdaterState {
@@ -388,17 +393,18 @@ export class UpdaterService {
     this.state.status = 'installing';
     this.state.error = null;
 
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
-        if (process.platform === 'win32') {
-          // Wait 2s so PhotoEZ exits cleanly, then launch installer via ShellExecute with UAC elevation
-          const escaped = installerPath.replace(/'/g, "''");
-          const psCmd = `Start-Sleep -Seconds 2; Start-Process -FilePath '${escaped}' -Verb RunAs`;
-          const child = spawn(
-            'powershell.exe',
-            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', psCmd],
-            { detached: true, stdio: 'ignore', windowsHide: true }
-          );
+        if (this.openInstallerHandler) {
+          const errMsg = await this.openInstallerHandler(installerPath);
+          if (errMsg) {
+            console.error('[Updater] shell.openPath error:', errMsg);
+          }
+        } else if (process.platform === 'win32') {
+          const child = spawn('explorer.exe', [installerPath], {
+            detached: true,
+            stdio: 'ignore',
+          });
           child.unref();
         } else if (process.platform === 'darwin') {
           const child = spawn('open', [installerPath], { detached: true, stdio: 'ignore' });
@@ -411,12 +417,14 @@ export class UpdaterService {
         console.error('[Updater] Failed to launch installer:', err);
       }
 
-      if (this.beforeInstallQuitHandler) {
-        this.beforeInstallQuitHandler();
-      } else {
-        process.exit(0);
-      }
-    }, 350);
+      setTimeout(() => {
+        if (this.beforeInstallQuitHandler) {
+          this.beforeInstallQuitHandler();
+        } else {
+          process.exit(0);
+        }
+      }, 600);
+    }, 250);
 
     return this.getState();
   }

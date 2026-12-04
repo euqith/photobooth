@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol, net, Menu, screen } from 'electron';
+import { app, BrowserWindow, protocol, net, Menu, screen, shell } from 'electron';
 import path from 'path';
 
 // Must be set before importing ../server/index so top-level managers use writable userData & Cloud API
@@ -36,6 +36,7 @@ if (!gotTheLock) {
 async function createWindow() {
   const updater = UpdaterService.getInstance();
   updater.setCurrentVersion(app.getVersion());
+  updater.setOpenInstallerHandler((filePath) => shell.openPath(filePath));
   updater.setBeforeInstallQuitHandler(() => {
     void stopServer().finally(() => {
       app.releaseSingleInstanceLock();
