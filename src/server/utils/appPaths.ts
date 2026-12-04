@@ -66,6 +66,15 @@ export function getBundledManifestPath(): string {
   return path.resolve(__dirname, '../../shared/templates.manifest.json');
 }
 
+export const DEFAULT_CLOUD_API_URL = 'https://photoez.kurisu.id';
+
+export function getCloudApiUrl(): string {
+  if (process.env.CLOUD_API_URL) {
+    return process.env.CLOUD_API_URL;
+  }
+  return isPackagedRuntime() ? DEFAULT_CLOUD_API_URL : '';
+}
+
 export function getWritableManifestPath(): string {
   if (!isPackagedRuntime()) {
     return getBundledManifestPath();

@@ -10,7 +10,7 @@ import { PrinterService } from './printer/printerService';
 import { PaymentManager } from './payment/paymentManager';
 import { SettingsManager } from './config/settingsManager';
 import { SaasManager } from './saas/saasManager';
-import { getSessionsDir } from './utils/appPaths';
+import { getSessionsDir, getCloudApiUrl } from './utils/appPaths';
 
 export class SessionManager {
   private io: SocketIOServer;
@@ -558,7 +558,7 @@ export class SessionManager {
     }
 
     // Push completed session (Transaction + Final Photos) to Laravel Cloud API if configured
-    const cloudUrl = process.env.CLOUD_API_URL;
+    const cloudUrl = getCloudApiUrl();
     const token = localLic.license?.token;
     if (cloudUrl) {
       const base = cloudUrl.replace(/\/$/, '');

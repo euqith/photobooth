@@ -3,7 +3,7 @@ import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
 import mysql from 'mysql2/promise';
-import { getConfigDir } from '../utils/appPaths';
+import { getConfigDir, getCloudApiUrl } from '../utils/appPaths';
 import {
   UserAccount,
   UserRole,
@@ -790,7 +790,7 @@ export class SaasManager {
     const fingerprint = providedFingerprint || this.getMachineFingerprint();
 
     // If running on Local Kiosk PC with CLOUD_API_URL configured, verify against Cloud Hosting API first
-    const cloudUrl = process.env.CLOUD_API_URL;
+    const cloudUrl = getCloudApiUrl();
     if (cloudUrl && process.env.CLOUD_MODE !== 'true') {
       const base = cloudUrl.replace(/\/$/, '');
       const laravelRes = await fetch(`${base}/api/v1/auth/device`, {
@@ -977,7 +977,7 @@ export class SaasManager {
     }
 
     const now = Date.now();
-    const cloudUrl = process.env.CLOUD_API_URL;
+    const cloudUrl = getCloudApiUrl();
     if (cloudUrl && process.env.CLOUD_MODE !== 'true') {
       try {
         const base = cloudUrl.replace(/\/$/, '');
@@ -1248,7 +1248,7 @@ export class SaasManager {
   }
 
   public async syncSettingsFromCloud(settingsManager: SettingsManager): Promise<boolean> {
-    const cloudUrl = process.env.CLOUD_API_URL;
+    const cloudUrl = getCloudApiUrl();
     const local = this.getLocalLicense();
     if (!cloudUrl || !local?.token) return false;
 
@@ -1272,7 +1272,7 @@ export class SaasManager {
   }
 
   public async pushSettingsToCloud(updated: ServerSettings): Promise<boolean> {
-    const cloudUrl = process.env.CLOUD_API_URL;
+    const cloudUrl = getCloudApiUrl();
     const local = this.getLocalLicense();
     if (!cloudUrl || !local?.token) return false;
 
@@ -1302,7 +1302,7 @@ export class SaasManager {
   }
 
   public async pushSingleTemplateToCloud(tpl: TemplateMetadata): Promise<boolean> {
-    const cloudUrl = process.env.CLOUD_API_URL;
+    const cloudUrl = getCloudApiUrl();
     const local = this.getLocalLicense();
     if (!cloudUrl || !local?.token) return false;
 
@@ -1342,7 +1342,7 @@ export class SaasManager {
     if (this.isSyncingTemplates) return;
     if (shouldSkip && shouldSkip()) return;
 
-    const cloudUrl = process.env.CLOUD_API_URL;
+    const cloudUrl = getCloudApiUrl();
     const local = this.getLocalLicense();
     if (!cloudUrl || !local?.token) return;
 

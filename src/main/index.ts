@@ -1,9 +1,12 @@
-import { app, BrowserWindow, protocol, net, Menu } from 'electron';
+import { app, BrowserWindow, protocol, net, Menu, screen } from 'electron';
 import path from 'path';
 
-// Must be set before importing ../server/index so top-level managers use a writable userData path (not app.asar)
+// Must be set before importing ../server/index so top-level managers use writable userData & Cloud API
 if (app.isPackaged) {
   process.env.PHOTOEZ_DATA_DIR = app.getPath('userData');
+  if (!process.env.CLOUD_API_URL) {
+    process.env.CLOUD_API_URL = 'https://photoez.kurisu.id';
+  }
 }
 
 import { startServer, stopServer } from '../server/index';
@@ -48,16 +51,21 @@ async function createWindow() {
     Menu.setApplicationMenu(null);
   }
 
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const { x, y, width, height } = primaryDisplay.bounds;
+
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    x,
+    y,
+    width,
+    height,
     icon: path.resolve(__dirname, '../../public/icon.png'),
-    resizable: false,
+    resizable: true,
     minimizable: true,
-    maximizable: false,
+    maximizable: true,
     fullscreenable: true,
     fullscreen: true,
-    kiosk: false,
+    kiosk: isStrictKiosk,
     frame: false,
     alwaysOnTop: false,
     autoHideMenuBar: true,
@@ -67,6 +75,15 @@ async function createWindow() {
       contextIsolation: true,
       webSecurity: true,
     },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const bounds = screen.getPrimaryDisplay().bounds;
+    mainWindow.setBounds(bounds);
+    mainWindow.setFullScreen(true);
+    mainWindow.show();
+    mainWindow.focus();
   });
 
   // Touchscreen optimizations: disable pinch-to-zoom in kiosk mode
