@@ -323,10 +323,12 @@ export class UpdaterService {
     setTimeout(() => {
       try {
         if (process.platform === 'win32') {
-          // Wait briefly so PhotoEZ exits cleanly and releases all locks before NSIS starts
+          // Wait 2s so PhotoEZ exits cleanly, then launch installer via ShellExecute with UAC elevation
+          const escaped = installerPath.replace(/'/g, "''");
+          const psCmd = `Start-Sleep -Seconds 2; Start-Process -FilePath '${escaped}' -Verb RunAs`;
           const child = spawn(
-            'cmd.exe',
-            ['/c', `timeout /t 2 /nobreak >nul & start "" "${installerPath}"`],
+            'powershell.exe',
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', psCmd],
             { detached: true, stdio: 'ignore', windowsHide: true }
           );
           child.unref();
