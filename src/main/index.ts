@@ -1,6 +1,7 @@
 import { app, BrowserWindow, protocol, net, Menu } from 'electron';
 import path from 'path';
-import { startServer } from '../server/index';
+import { startServer, stopServer } from '../server/index';
+import { UpdaterService } from '../server/updater/updaterService';
 
 let mainWindow: BrowserWindow | null = null;
 const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
@@ -24,6 +25,15 @@ if (!gotTheLock) {
 }
 
 async function createWindow() {
+  const updater = UpdaterService.getInstance();
+  updater.setCurrentVersion(app.getVersion());
+  updater.setBeforeInstallQuitHandler(() => {
+    void stopServer().finally(() => {
+      app.releaseSingleInstanceLock();
+      app.exit(0);
+    });
+  });
+
   // Start embedded Express + Socket.io server (automatically picks next port if 4000 is busy)
   const serverPort = await startServer(4000);
 
@@ -35,6 +45,7 @@ async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
+    icon: path.resolve(__dirname, '../../public/icon.png'),
     resizable: false,
     minimizable: true,
     maximizable: false,
@@ -112,6 +123,10 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0 && gotTheLock) createWindow();
   });
+});
+
+app.on('before-quit', () => {
+  void stopServer();
 });
 
 app.on('window-all-closed', () => {

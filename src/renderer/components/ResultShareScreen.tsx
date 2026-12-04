@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Printer, QrCode, Sparkles, Check, Home, Plus, Minus, Clock } from 'lucide-react';
+import { Printer, QrCode, Sparkles, Check, Home, Plus, Minus, Clock, Lock, Delete, X } from 'lucide-react';
 import { ColorFilter } from '../../shared/types';
 
 interface ResultShareScreenProps {
@@ -26,6 +26,10 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
   const [qrUrl, setQrUrl] = useState<string>('');
   // Timer 2 menit (120 detik) baru berjalan setelah tombol Print ditekan
   const [autoDoneSeconds, setAutoDoneSeconds] = useState<number | null>(null);
+  const [adminPin, setAdminPin] = useState<string>('1234');
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
   const onDoneRef = useRef(onDone);
 
   useEffect(() => {
@@ -54,7 +58,7 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
     }
   }, [autoDoneSeconds]);
 
-  // Fetch QR Code data for mobile sharing
+  // Fetch QR Code data for mobile sharing & current adminPin for multi-copy guard
   useEffect(() => {
     fetch(`/api/qr/${sessionId}`)
       .then((res) => res.json())
@@ -65,9 +69,18 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
         }
       })
       .catch((err) => console.error('Error fetching QR:', err));
+
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.settings?.adminPin) {
+          setAdminPin(String(data.settings.adminPin));
+        }
+      })
+      .catch(() => {});
   }, [sessionId]);
 
-  const handlePrint = () => {
+  const executePrint = () => {
     setIsPrinting(true);
     onPrint(copies);
     // Mulai (atau reset) timer 2 menit (120 detik) setelah tombol Print ditekan
@@ -77,6 +90,49 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
       setPrintSuccess(true);
     }, 2500);
   };
+
+  const handlePrint = () => {
+    if (copies > 1) {
+      setPinInput('');
+      setPinError('');
+      setShowPinModal(true);
+      return;
+    }
+    executePrint();
+  };
+
+  const handlePinVerify = () => {
+    if (pinInput === adminPin) {
+      setShowPinModal(false);
+      setPinInput('');
+      setPinError('');
+      executePrint();
+    } else {
+      setPinError('PIN salah. Masukkan PIN operator yang benar.');
+      setPinInput('');
+    }
+  };
+
+  // Optional physical keyboard support while PIN modal is open
+  useEffect(() => {
+    if (!showPinModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key >= '0' && e.key <= '9') {
+        setPinError('');
+        setPinInput((prev) => (prev.length < 8 ? prev + e.key : prev));
+      } else if (e.key === 'Backspace') {
+        setPinError('');
+        setPinInput((prev) => prev.slice(0, -1));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handlePinVerify();
+      } else if (e.key === 'Escape') {
+        setShowPinModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showPinModal, pinInput, adminPin]);
 
   const doneTimerFormatted =
     autoDoneSeconds !== null
@@ -170,23 +226,31 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
             </div>
 
             {/* Copies Counter */}
-            <div className="flex items-center justify-between bg-gray-800/80 px-4 py-3 rounded-2xl my-4">
-              <span className="text-sm font-semibold text-gray-300">Jumlah Cetak</span>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setCopies((prev) => Math.max(1, prev - 1))}
-                  className="w-9 h-9 rounded-xl bg-gray-700 hover:bg-gray-600 flex items-center justify-center text-white active:scale-95"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="text-lg font-bold font-mono text-white px-2">{copies}</span>
-                <button
-                  onClick={() => setCopies((prev) => Math.min(2, prev + 1))}
-                  className="w-9 h-9 rounded-xl bg-gray-700 hover:bg-gray-600 flex items-center justify-center text-white active:scale-95"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
+            <div className="bg-gray-800/80 px-4 py-3 rounded-2xl my-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-gray-300">Jumlah Cetak</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setCopies((prev) => Math.max(1, prev - 1))}
+                    className="w-9 h-9 rounded-xl bg-gray-700 hover:bg-gray-600 flex items-center justify-center text-white active:scale-95"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="text-lg font-bold font-mono text-white px-2">{copies}</span>
+                  <button
+                    onClick={() => setCopies((prev) => Math.min(2, prev + 1))}
+                    className="w-9 h-9 rounded-xl bg-gray-700 hover:bg-gray-600 flex items-center justify-center text-white active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
+              {copies > 1 && (
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-amber-400 font-medium">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Cetak lebih dari 1 lembar memerlukan PIN operator</span>
+                </div>
+              )}
             </div>
 
             {/* Print Trigger Button */}
@@ -236,6 +300,110 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
           </div>
         </div>
       </div>
+      {/* PIN Modal for printing > 1 copy */}
+      {showPinModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className="w-full max-w-sm bg-gray-900 border border-gray-700 rounded-3xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-pink-500/15 border border-pink-500/40 flex items-center justify-center">
+                  <Lock className="w-5 h-5 text-pink-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white">PIN Operator</h3>
+                  <p className="text-xs text-gray-400">Untuk cetak {copies} lembar</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowPinModal(false)}
+                className="w-9 h-9 rounded-xl bg-gray-800 hover:bg-gray-700 flex items-center justify-center text-gray-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Masked PIN display */}
+            <div className="my-4 bg-gray-950 border border-gray-800 rounded-2xl py-3.5 px-4 flex items-center justify-center gap-3 min-h-[56px]">
+              {pinInput.length === 0 ? (
+                <span className="text-sm text-gray-500">Masukkan PIN...</span>
+              ) : (
+                Array.from({ length: pinInput.length }).map((_, i) => (
+                  <span key={i} className="w-3.5 h-3.5 rounded-full bg-pink-400 shadow-sm shadow-pink-500/50" />
+                ))
+              )}
+            </div>
+
+            {pinError && (
+              <p className="text-center text-xs font-semibold text-rose-400 mb-3">{pinError}</p>
+            )}
+
+            {/* Touch-friendly numeric keypad */}
+            <div className="grid grid-cols-3 gap-2.5 mb-4">
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                <button
+                  key={digit}
+                  type="button"
+                  onClick={() => {
+                    setPinError('');
+                    setPinInput((prev) => (prev.length < 8 ? prev + digit : prev));
+                  }}
+                  className="py-3.5 rounded-2xl bg-gray-800 hover:bg-gray-700 active:scale-95 text-xl font-bold text-white transition-all"
+                >
+                  {digit}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setPinError('');
+                  setPinInput('');
+                }}
+                className="py-3.5 rounded-2xl bg-gray-800/70 hover:bg-gray-700 active:scale-95 text-sm font-bold text-gray-300 transition-all"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPinError('');
+                  setPinInput((prev) => (prev.length < 8 ? prev + '0' : prev));
+                }}
+                className="py-3.5 rounded-2xl bg-gray-800 hover:bg-gray-700 active:scale-95 text-xl font-bold text-white transition-all"
+              >
+                0
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPinError('');
+                  setPinInput((prev) => prev.slice(0, -1));
+                }}
+                className="py-3.5 rounded-2xl bg-gray-800/70 hover:bg-gray-700 active:scale-95 flex items-center justify-center text-gray-300 transition-all"
+              >
+                <Delete className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setShowPinModal(false)}
+                className="py-3 rounded-2xl bg-gray-800 hover:bg-gray-700 text-sm font-bold text-gray-300 active:scale-95 transition-all"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handlePinVerify}
+                disabled={pinInput.length === 0}
+                className="py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-600 disabled:opacity-40 text-sm font-bold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition-all"
+              >
+                Konfirmasi & Cetak
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

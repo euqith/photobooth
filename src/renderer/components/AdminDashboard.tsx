@@ -55,6 +55,7 @@ import { PhotoEzLogo } from './PhotoEzLogo';
 import { SuperAdminSubscriptionTab } from './admin/SuperAdminSubscriptionTab';
 import { LicensingPairingTab } from './admin/LicensingPairingTab';
 import { StorageRetentionCard } from './admin/StorageRetentionCard';
+import { AppUpdateCard } from './admin/AppUpdateCard';
 
 interface AdminDashboardProps {
   onClose: () => void;
@@ -138,6 +139,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [networkInfo, setNetworkInfo] = useState<{ localIp: string; adminUrl: string; kioskUrl: string } | null>(null);
   const [copiedAdminUrl, setCopiedAdminUrl] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>('1.0.0');
 
   // Day Mode / Dark Mode Theme State (Default: Invenza Light Mode)
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -1020,6 +1022,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* Sidebar Footer */}
           <div className="pt-4 border-t border-gray-200 dark:border-slate-700/80 space-y-2.5">
+            {!isStandalone && (
+              <div
+                className={`px-3 py-1.5 rounded-xl border flex items-center justify-between text-[11px] ${
+                  theme === 'light'
+                    ? 'bg-gray-50 border-[#E8EDF1]'
+                    : 'bg-slate-800/60 border-slate-700'
+                }`}
+              >
+                <span className="text-gray-400">Versi App:</span>
+                <span className="font-mono font-bold text-[#22B573]">v{appVersion}</span>
+              </div>
+            )}
             <div
               className={`px-3 py-2 rounded-xl border flex items-center justify-between text-[11px] ${
                 theme === 'light'
@@ -1292,6 +1306,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     )}
                   </div>
                 </div>
+
+                {/* OTA App Update Card (Local Desktop Kiosk) */}
+                {!isStandalone && (
+                  <AppUpdateCard
+                    getApiUrl={getApiUrl}
+                    isLight={theme === 'light'}
+                    onVersionLoaded={setAppVersion}
+                  />
+                )}
 
                 {/* 4 Invenza KPI Stat Cards */}
                 {currentUser?.role === 'SUPER_ADMIN' ? (

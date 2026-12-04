@@ -238,3 +238,41 @@
 .admin-day-mode .bg-black\/75 * {
   color: #ffffff !important;
 }
+
+/* ===== Start Screen (Javanese theme) — pulsing CTA & cracking transition ===== */
+@keyframes startCtaPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(1.035); }
+}
+.start-cta-pulse {
+  animation: startCtaPulse 1.8s infinite ease-in-out;
+}
+
+@keyframes crackLineDraw {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+.crack-line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation-name: crackLineDraw;
+  animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes crackShakeL {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-3px, 1px); }
+  30% { transform: translate(2px, -2px); }
+  45% { transform: translate(-4px, 1px); }
+  60% { transform: translate(3px, 2px); }
+  80% { transform: translate(-6px, 0); }
+}
+@keyframes crackShakeR {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(3px, -1px); }
+  30% { transform: translate(-2px, 2px); }
+  45% { transform: translate(4px, -1px); }
+  60% { transform: translate(-3px, -2px); }
+  80% { transform: translate(6px, 0); }
+}

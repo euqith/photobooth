@@ -1,6 +1,6 @@
 {
   "name": "photobooth",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "",
   "main": "dist/main/index.js",
   "scripts": {
@@ -39,6 +39,7 @@
       "node_modules/ffmpeg-static/**/*"
     ],
     "win": {
+      "icon": "build/icon.png",
       "target": [
         {
           "target": "nsis",
@@ -52,12 +53,17 @@
     "nsis": {
       "oneClick": false,
       "perMachine": true,
+      "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PhotoEZ Kiosk"
+      "shortcutName": "PhotoEZ Kiosk",
+      "uninstallDisplayName": "PhotoEZ Kiosk",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
     },
     "mac": {
+      "icon": "build/icon.png",
       "target": [
         {
           "target": "dmg",

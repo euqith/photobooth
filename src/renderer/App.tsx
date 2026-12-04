@@ -443,7 +443,7 @@ export const App: React.FC = () => {
           </div>
           <h2 className="text-3xl font-display font-extrabold text-white mb-3">Terjadi Kendala</h2>
           <p className="text-gray-400 text-sm max-w-md mb-8">
-            {session?.errorMessage || 'Kamera DSLR memerlukan jeda transisi atau port USB sedang sibuk. Silakan tekan tombol di bawah untuk mengulang sesi.'}
+            {session?.errorMessage || 'Terjadi kendala saat memproses sesi foto. Silakan tekan tombol di bawah untuk mengulang sesi.'}
           </p>
           <button
             onClick={endSession}

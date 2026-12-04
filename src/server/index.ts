@@ -17,6 +17,7 @@ import { PaymentManager } from './payment/paymentManager';
 import { SettingsManager } from './config/settingsManager';
 import { createSaasRouter } from './saas/saasRoutes';
 import { SaasManager } from './saas/saasManager';
+import { UpdaterService } from './updater/updaterService';
 import { PhotoHistorySession } from '../shared/types';
 
 const app = express();
@@ -97,6 +98,26 @@ app.get('/api/network-info', (req, res) => {
     adminUrl: `http://${ip}:${PORT}/admin`,
     kioskUrl: `http://${ip}:${PORT}/`,
   });
+});
+
+// App OTA Update API (GitHub Releases)
+app.get('/api/app/update/status', (_req, res) => {
+  res.json(UpdaterService.getInstance().getState());
+});
+
+app.post('/api/app/update/check', async (_req, res) => {
+  const state = await UpdaterService.getInstance().checkForUpdates();
+  res.json(state);
+});
+
+app.post('/api/app/update/download', async (_req, res) => {
+  const state = await UpdaterService.getInstance().startDownload();
+  res.json(state);
+});
+
+app.post('/api/app/update/install', (_req, res) => {
+  const state = UpdaterService.getInstance().installDownloadedUpdate();
+  res.json(state);
 });
 
 // Settings API (automatically syncs from connected Cloud Tenant via License Key)
@@ -991,6 +1012,21 @@ export function startServer(port: number = Number(PORT)): Promise<number> {
 
       resolve(port);
     });
+  });
+}
+
+export async function stopServer(): Promise<void> {
+  try {
+    await cameraManager.stopLiveView();
+  } catch {
+    // ignore
+  }
+  await new Promise<void>((resolve) => {
+    io.close(() => resolve());
+  });
+  await new Promise<void>((resolve) => {
+    if (!server.listening) return resolve();
+    server.close(() => resolve());
   });
 }
 

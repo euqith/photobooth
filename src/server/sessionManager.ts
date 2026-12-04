@@ -371,6 +371,7 @@ export class SessionManager {
 
   public async triggerCapture(): Promise<void> {
     if (!this.currentSession) return;
+    if (this.currentSession.state !== 'COUNTDOWN' && this.currentSession.state !== 'LIVEVIEW_PREP') return;
 
     this.currentSession.state = 'CAPTURING';
     this.broadcastState();
@@ -390,6 +391,9 @@ export class SessionManager {
       this.broadcastState();
     } catch (err: any) {
       console.error('Capture error:', err);
+      this.currentSession.errorMessage = err?.message
+        ? `Gagal mengambil foto: ${err.message}`
+        : 'Gagal mengambil foto dari kamera.';
       this.currentSession.state = 'ERROR';
       this.broadcastState();
     }
@@ -403,6 +407,7 @@ export class SessionManager {
 
   public async acceptPoseAndContinue(): Promise<void> {
     if (!this.currentSession) return;
+    if (this.currentSession.state !== 'REVIEW_SHOT') return;
 
     const nextPose = this.currentSession.currentPose + 1;
     if (nextPose < this.currentSession.poseCount) {
@@ -474,8 +479,11 @@ export class SessionManager {
       this.syncCompletedSessionToCloud(this.currentSession).catch((err) =>
         console.warn('[Sync] Failed to sync completed session:', err?.message)
       );
-    } catch (err) {
+    } catch (err: any) {
       console.error('Processing collage error:', err);
+      this.currentSession.errorMessage = err?.message
+        ? `Gagal memproses hasil foto: ${err.message}`
+        : 'Gagal menyusun kolase foto.';
       this.currentSession.state = 'ERROR';
       this.broadcastState();
     }

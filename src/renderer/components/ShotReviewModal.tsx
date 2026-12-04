@@ -21,7 +21,7 @@ export const ShotReviewModal: React.FC<ShotReviewModalProps> = ({
   onRetake,
   onAccept,
 }) => {
-  const [autoSeconds, setAutoSeconds] = useState(10);
+  const [autoSeconds, setAutoSeconds] = useState(15);
   const onAcceptRef = useRef(onAccept);
   const hasTriggeredRef = useRef(false);
 
@@ -35,9 +35,9 @@ export const ShotReviewModal: React.FC<ShotReviewModalProps> = ({
     onAcceptRef.current = onAccept;
   }, [onAccept]);
 
-  // Auto accept after 10 seconds (safe against StrictMode double-invoke & re-renders)
+  // Auto accept after 15 seconds (safe against StrictMode double-invoke & re-renders)
   useEffect(() => {
-    setAutoSeconds(10);
+    setAutoSeconds(15);
     hasTriggeredRef.current = false;
 
     const timer = setInterval(() => {
