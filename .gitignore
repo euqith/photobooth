@@ -7,3 +7,4 @@ output/
 elementtemplate*
 elementtemplate (dont push to git)/
 .env
+build/redist/

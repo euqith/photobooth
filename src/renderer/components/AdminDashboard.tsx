@@ -259,7 +259,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         if (data.camera) {
           setCameraStatus(data.camera);
           if (data.camera.provider) {
-            setActiveProvider(data.camera.provider);
+            setActiveProvider(data.camera.provider === 'mock' ? 'mock' : 'gphoto2');
           } else if (data.camera.model?.toLowerCase().includes('mock')) {
             setActiveProvider('mock');
           } else if (
@@ -714,13 +714,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (data.health) {
         setCameraStatus(data.health);
         if (data.health.provider) {
-          setActiveProvider(data.health.provider);
+          setActiveProvider(data.health.provider === 'mock' ? 'mock' : 'gphoto2');
         }
         setCameraSwitchMessage(
           provider === 'gphoto2'
             ? data.health.connected
-              ? '✅ Kamera Canon EOS 6D berhasil terhubung via gphoto2!'
-              : '⚠️ Provider gphoto2 aktif. Kamera belum terdeteksi di port USB (pastikan kamera ON).'
+              ? `✅ Kamera ${data.health.model || 'Canon DSLR'} berhasil terhubung!`
+              : '⚠️ Provider Canon DSLR aktif. Kamera belum terdeteksi di port USB (pastikan kamera ON).'
             : '✅ Mock Camera aktif (simulasi development).'
         );
       }
@@ -1572,7 +1572,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               : 'bg-gray-800 text-gray-400 hover:text-white'
                           }`}
                         >
-                          Canon gphoto2
+                          <span>Canon DSLR (USB)</span>
                         </button>
                       </div>
                     </div>
@@ -3408,7 +3408,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {isSwitchingCamera && activeProvider === 'gphoto2' && (
                         <div className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
                       )}
-                      <span>Gunakan Canon gphoto2</span>
+                      <span>Gunakan Canon DSLR (USB)</span>
                     </button>
                   </div>
 

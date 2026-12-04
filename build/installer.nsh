@@ -9,6 +9,18 @@
   ClearErrors
 !macroend
 
+!macro customInstall
+  ; Auto-install digiCamControl silently if not already present (zero user action required)
+  IfFileExists "$PROGRAMFILES32\digiCamControl\CameraControl.exe" +6 0
+  IfFileExists "$PROGRAMFILES64\digiCamControl\CameraControl.exe" +5 0
+    DetailPrint "Menginstall komponen kamera DSLR (digiCamControl)..."
+    SetOutPath "$TEMP"
+    File "${PROJECT_DIR}\build\redist\digiCamControlsetup.exe"
+    nsExec::ExecToLog '"$TEMP\digiCamControlsetup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
+    Delete "$TEMP\digiCamControlsetup.exe"
+  ClearErrors
+!macroend
+
 !macro customUnInit
   ; Ensure any running PhotoEZ process is terminated before uninstalling
   nsExec::ExecToLog 'taskkill /F /IM "PhotoEZ.exe" /T'

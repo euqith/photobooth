@@ -1,6 +1,7 @@
 import { ICameraProvider, CameraHealth, CaptureResult } from './types';
 import { MockCameraProvider } from './mockProvider';
 import { MacGphotoProvider } from './macGphotoProvider';
+import { WindowsDigicamProvider } from './windowsDigicamProvider';
 
 /**
  * CameraManager
@@ -23,8 +24,10 @@ export class CameraManager {
     } else if (process.platform === 'darwin') {
       // macOS Apple Silicon dev/test
       this.provider = new MacGphotoProvider();
+    } else if (process.platform === 'win32') {
+      // Windows production: digiCamControl (supports Canon 6D, 70D, etc.)
+      this.provider = new WindowsDigicamProvider();
     } else {
-      // Windows or default fallback
       this.provider = new MockCameraProvider();
     }
   }
@@ -37,15 +40,22 @@ export class CameraManager {
   }
 
   public async setProvider(type: 'mock' | 'gphoto2' | 'edsdk'): Promise<CameraHealth & { provider: 'mock' | 'gphoto2' | 'edsdk' }> {
-    if (this.provider.name !== type) {
+    const targetName =
+      type === 'mock'
+        ? 'mock'
+        : process.platform === 'win32'
+          ? 'edsdk'
+          : 'gphoto2';
+
+    if (this.provider.name !== targetName) {
       await this.provider.dispose().catch(() => {});
 
-      if (type === 'mock') {
+      if (targetName === 'mock') {
         this.provider = new MockCameraProvider();
-      } else if (type === 'gphoto2') {
-        this.provider = new MacGphotoProvider();
+      } else if (targetName === 'edsdk') {
+        this.provider = new WindowsDigicamProvider();
       } else {
-        this.provider = new MockCameraProvider();
+        this.provider = new MacGphotoProvider();
       }
     }
 
