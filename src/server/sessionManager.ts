@@ -10,6 +10,7 @@ import { PrinterService } from './printer/printerService';
 import { PaymentManager } from './payment/paymentManager';
 import { SettingsManager } from './config/settingsManager';
 import { SaasManager } from './saas/saasManager';
+import { getSessionsDir } from './utils/appPaths';
 
 export class SessionManager {
   private io: SocketIOServer;
@@ -21,7 +22,7 @@ export class SessionManager {
   private countdownTimer: NodeJS.Timeout | null = null;
   private countdownVal = 5;
 
-  private sessionsDir = path.resolve(__dirname, '../../output/sessions');
+  private sessionsDir = getSessionsDir();
   private isStartingSession = false;
 
   constructor(io: SocketIOServer) {

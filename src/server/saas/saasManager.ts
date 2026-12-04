@@ -3,6 +3,7 @@ import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
 import mysql from 'mysql2/promise';
+import { getConfigDir } from '../utils/appPaths';
 import {
   UserAccount,
   UserRole,
@@ -38,7 +39,7 @@ export class SaasManager {
   private isSyncingTemplates = false;
 
   private constructor() {
-    const configDir = path.join(process.cwd(), 'config');
+    const configDir = getConfigDir();
     if (!fs.existsSync(configDir)) {
       fs.mkdirSync(configDir, { recursive: true });
     }

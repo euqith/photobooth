@@ -3,16 +3,37 @@ import fs from 'fs';
 import path from 'path';
 import { TemplateMetadata, SlotBox } from '../../shared/types';
 import templatesManifestRaw from '../../shared/templates.manifest.json';
+import {
+  getWritableManifestPath,
+  getWritableTemplatesDir,
+  resolveTemplateImagePath,
+} from '../utils/appPaths';
 
-const MANIFEST_PATH = path.resolve(__dirname, '../../shared/templates.manifest.json');
-const PUBLIC_TEMPLATES_DIR = path.resolve(__dirname, '../../../public/templates');
+const MANIFEST_PATH = getWritableManifestPath();
+const PUBLIC_TEMPLATES_DIR = getWritableTemplatesDir();
+
+function loadInitialManifest(): Record<string, TemplateMetadata> {
+  const base = { ...templatesManifestRaw } as Record<string, TemplateMetadata>;
+  try {
+    if (fs.existsSync(MANIFEST_PATH)) {
+      const saved = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf-8'));
+      if (saved && typeof saved === 'object') {
+        return { ...base, ...saved };
+      }
+    }
+  } catch (err) {
+    console.warn('[TemplateInspector] Failed to read writable manifest, using bundled:', err);
+  }
+  return base;
+}
 
 export class TemplateInspectorService {
-  private static manifest: Record<string, TemplateMetadata> = { ...templatesManifestRaw } as Record<string, TemplateMetadata>;
+  private static manifest: Record<string, TemplateMetadata> = loadInitialManifest();
 
   private static hasTemplateFile(t: TemplateMetadata): boolean {
     const filename = t.filename || `${t.id}.png`;
-    return fs.existsSync(path.join(PUBLIC_TEMPLATES_DIR, filename));
+    if (fs.existsSync(path.join(PUBLIC_TEMPLATES_DIR, filename))) return true;
+    return Boolean(resolveTemplateImagePath(t.id));
   }
 
   public static getManifest(): Record<string, TemplateMetadata> {
@@ -462,6 +483,7 @@ export class TemplateInspectorService {
 
   private static persistManifest(): void {
     try {
+      fs.mkdirSync(path.dirname(MANIFEST_PATH), { recursive: true });
       fs.writeFileSync(MANIFEST_PATH, JSON.stringify(this.manifest, null, 2), 'utf-8');
     } catch (err) {
       console.error('[TemplateInspector] Failed to write manifest:', err);

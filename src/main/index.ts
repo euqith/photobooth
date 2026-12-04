@@ -1,5 +1,11 @@
 import { app, BrowserWindow, protocol, net, Menu } from 'electron';
 import path from 'path';
+
+// Must be set before importing ../server/index so top-level managers use a writable userData path (not app.asar)
+if (app.isPackaged) {
+  process.env.PHOTOEZ_DATA_DIR = app.getPath('userData');
+}
+
 import { startServer, stopServer } from '../server/index';
 import { UpdaterService } from '../server/updater/updaterService';
 

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { TemplateMetadata, ColorFilter } from '../../shared/types';
 import { TemplateInspectorService } from './templateInspector';
+import { resolveTemplateImagePath } from '../utils/appPaths';
 
 export interface CompositeResult {
   printPath: string;            // 1333 x 1999 full 4R 2-up strip (or 1-strip 4x6)
@@ -34,9 +35,9 @@ export class TemplateCompositor {
       throw new Error(`Template with id '${templateId}' not found in manifest.`);
     }
 
-    const templateImagePath = path.join(this.templatesDir, `${templateId}.png`);
-    if (!fs.existsSync(templateImagePath)) {
-      throw new Error(`Pre-processed template image '${templateImagePath}' does not exist.`);
+    const templateImagePath = resolveTemplateImagePath(templateId);
+    if (!templateImagePath || !fs.existsSync(templateImagePath)) {
+      throw new Error(`Pre-processed template image for '${templateId}' does not exist.`);
     }
 
     const { canvasWidth, canvasHeight, allSlots } = template;

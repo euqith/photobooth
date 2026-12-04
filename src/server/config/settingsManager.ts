@@ -1,8 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { ServerSettings } from '../../shared/types';
+import { getConfigDir } from '../utils/appPaths';
 
-const CONFIG_PATH = path.resolve(__dirname, '../../../config/settings.json');
+const CONFIG_PATH = path.join(getConfigDir(), 'settings.json');
 
 const DEFAULT_SETTINGS: ServerSettings = {
   countdownDuration: 5,

@@ -6,8 +6,9 @@ import { QrisTransaction, PaymentProviderType, TransactionStatus } from '../../s
 import { SettingsManager } from '../config/settingsManager';
 import fs from 'fs';
 import path from 'path';
+import { getOutputDir } from '../utils/appPaths';
 
-const LEDGER_PATH = path.resolve(__dirname, '../../../output/transactions_ledger.json');
+const LEDGER_PATH = path.join(getOutputDir(), 'transactions_ledger.json');
 
 export class PaymentManager {
   private static instance: PaymentManager;

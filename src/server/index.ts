@@ -18,6 +18,13 @@ import { SettingsManager } from './config/settingsManager';
 import { createSaasRouter } from './saas/saasRoutes';
 import { SaasManager } from './saas/saasManager';
 import { UpdaterService } from './updater/updaterService';
+import {
+  getBundledPublicDir,
+  getOutputDir,
+  getSessionsDir,
+  getWritableTemplatesDir,
+  resolveTemplateImagePath,
+} from './utils/appPaths';
 import { PhotoHistorySession } from '../shared/types';
 
 const app = express();
@@ -35,14 +42,19 @@ const PORT = process.env.PORT || 4000;
 app.use(cors());
 app.use(express.json());
 
-// Serve static assets: dist/renderer (built React UI), public/ (templates, videos), and output/
+// Serve static assets: dist/renderer (built React UI), public/ (templates, videos), writable templates/, and output/
 const distRendererDir = path.resolve(__dirname, '../../dist/renderer');
-const publicDir = path.resolve(__dirname, '../../public');
-const outputDir = path.resolve(__dirname, '../../output');
+const publicDir = getBundledPublicDir();
+const writableTemplatesDir = getWritableTemplatesDir();
+const outputDir = getOutputDir();
+
+fs.mkdirSync(outputDir, { recursive: true });
+fs.mkdirSync(writableTemplatesDir, { recursive: true });
 
 if (fs.existsSync(distRendererDir)) {
   app.use(express.static(distRendererDir));
 }
+app.use('/templates', express.static(writableTemplatesDir));
 app.use(express.static(publicDir));
 app.use('/output', express.static(outputDir));
 
@@ -156,7 +168,7 @@ app.post('/api/admin/settings', (req, res) => {
 // Admin Test Print Endpoint
 app.post('/api/admin/test-print', async (req, res) => {
   try {
-    const samplePrint = path.resolve(__dirname, '../../public/templates/1.png');
+    const samplePrint = resolveTemplateImagePath('1') || path.join(publicDir, 'templates', '1.png');
     const result = await printerService.print(samplePrint, 1);
     res.json(result);
   } catch (err: any) {
@@ -327,12 +339,12 @@ app.get('/api/templates/:id/preview', (req, res) => {
   const filename = tpl?.filename || `${id}.png`;
 
   const candidatePaths = [
+    path.resolve(writableTemplatesDir, filename),
     path.resolve(publicDir, 'templates', filename),
     path.resolve(publicDir, filename),
-    path.resolve(__dirname, '../../public/templates', filename),
-    path.resolve(process.cwd(), 'public/templates', filename),
+    resolveTemplateImagePath(id) || '',
     path.resolve(publicDir, 'templates', `${id}.png`),
-  ];
+  ].filter(Boolean);
 
   for (const p of candidatePaths) {
     if (fs.existsSync(p)) {
@@ -907,7 +919,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('admin:reprintSession', async (sessionId: string) => {
-    const sessionPrintPath = path.resolve(__dirname, `../../output/sessions/${sessionId}/print_4x6_2up.jpg`);
+    const sessionPrintPath = path.join(getSessionsDir(), sessionId, 'print_4x6_2up.jpg');
     if (fs.existsSync(sessionPrintPath)) {
       const res = await printerService.print(sessionPrintPath, 1);
       socket.emit('admin:reprint_result', { sessionId, ...res });
@@ -929,14 +941,14 @@ io.on('connection', (socket) => {
   });
 
   socket.on('admin:testPrint', async () => {
-    const samplePrint = path.resolve(__dirname, '../../public/templates/1.png');
+    const samplePrint = resolveTemplateImagePath('1') || path.join(publicDir, 'templates', '1.png');
     const res = await printerService.print(samplePrint, 1);
     socket.emit('admin:testPrint_result', res);
   });
 
   socket.on('admin:testShot', async () => {
     try {
-      const testDir = path.resolve(__dirname, '../../output');
+      const testDir = getOutputDir();
       fs.mkdirSync(testDir, { recursive: true });
       const testPath = path.join(testDir, 'test_shot.jpg');
       const res = await cameraManager.capturePhoto(testPath);

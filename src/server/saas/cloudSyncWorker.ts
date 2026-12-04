@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { getConfigDir, getOutputDir } from '../utils/appPaths';
 import { StorageHealthInfo } from '../../shared/types';
 
 interface SyncQueueItem {
@@ -22,10 +23,10 @@ export class CloudSyncWorker {
   private cronTimer: NodeJS.Timeout | null = null;
 
   private constructor() {
-    const configDir = path.join(process.cwd(), 'config');
+    const configDir = getConfigDir();
     if (!fs.existsSync(configDir)) fs.mkdirSync(configDir, { recursive: true });
     this.queuePath = path.join(configDir, 'pending_sync_queue.json');
-    this.outputDir = path.join(process.cwd(), 'output');
+    this.outputDir = getOutputDir();
     this.loadQueue();
     this.startDailyRetentionCheck();
   }
