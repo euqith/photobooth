@@ -144,10 +144,11 @@ export class WindowsDigicamProvider implements ICameraProvider {
 
   private async isWebserverUp(): Promise<boolean> {
     try {
-      const res = await fetch(`${WEBSERVER_URL}/session.json`, {
-        signal: AbortSignal.timeout(1200),
+      // Check root URL (always 200 OK in digiCamControl 2.0.x; /session.json can return 404 on some builds)
+      const res = await fetch(`${WEBSERVER_URL}/`, {
+        signal: AbortSignal.timeout(1500),
       });
-      return res.ok;
+      return res.status >= 200 && res.status < 500;
     } catch {
       return false;
     }
@@ -174,26 +175,16 @@ export class WindowsDigicamProvider implements ICameraProvider {
   }
 
   private async launchMinimized(exe: string, dir: string): Promise<void> {
-    const escapedExe = exe.replace(/'/g, "''");
-    const escapedDir = dir.replace(/'/g, "''");
-    const child = spawn(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-WindowStyle',
-        'Hidden',
-        '-Command',
-        `Start-Process -FilePath '${escapedExe}' -WorkingDirectory '${escapedDir}' -WindowStyle Hidden`,
-      ],
-      { detached: true, stdio: 'ignore', windowsHide: true }
-    );
+    // Launch CameraControl.exe directly (not -WindowStyle Hidden) so WPF MainWindow & StartupThread
+    // initialize USB camera + Webserver 100% identically to opening it manually.
+    // StartMinimized=true & MinimizeToTrayIcon=true in settings.xml keep it out of the way,
+    // and hideWindowIfVisible() runs ONLY AFTER webserver port 5513 is up.
+    const child = spawn(exe, [], {
+      cwd: dir,
+      detached: true,
+      stdio: 'ignore',
+    });
     child.unref();
-    // Repeatedly hide CameraControl windows during startup so no window or taskbar button stays visible
-    for (const delay of [1500, 3500, 6500, 10000]) {
-      setTimeout(() => { void this.hideWindowIfVisible(); }, delay);
-    }
   }
 
   private async ensureWebserverRunning(): Promise<boolean> {
@@ -232,11 +223,11 @@ export class WindowsDigicamProvider implements ICameraProvider {
           await this.launchMinimized(exe, dir);
         }
 
-        // Wait up to 20s for webserver to start listening on cold boot
-        for (let i = 0; i < 40; i++) {
+        // Wait up to 25s for webserver to start listening on cold boot, then hide its window
+        for (let i = 0; i < 50; i++) {
           await new Promise((r) => setTimeout(r, 500));
           if (await this.isWebserverUp()) {
-            void this.hideWindowIfVisible();
+            setTimeout(() => { void this.hideWindowIfVisible(); }, 1000);
             return true;
           }
         }
@@ -250,26 +241,33 @@ export class WindowsDigicamProvider implements ICameraProvider {
   }
 
   private async fetchSessionInfo(): Promise<{ connected: boolean; model: string; lastCaptured?: string }> {
+    let lastCaptured = '';
     try {
       const res = await fetch(`${WEBSERVER_URL}/session.json`, {
         signal: AbortSignal.timeout(2000),
       });
-      if (!res.ok) return { connected: false, model: this.cachedModel };
-      const json: any = await res.json();
-      const camName =
-        json?.camera?.name ||
-        json?.camera?.DeviceName ||
-        json?.DeviceName ||
-        (Array.isArray(json?.cameras) && json.cameras[0]?.name) ||
-        '';
-      const lastCaptured = json?.lastcaptured || json?.LastCaptured || '';
-
-      if (camName) {
-        this.cachedModel = String(camName);
-        return { connected: true, model: this.cachedModel, lastCaptured };
+      if (res.ok) {
+        const json: any = await res.json().catch(() => null);
+        if (json) {
+          const camName =
+            json?.camera?.name ||
+            json?.camera?.DeviceName ||
+            json?.DeviceName ||
+            (Array.isArray(json?.cameras) && json.cameras[0]?.name) ||
+            '';
+          lastCaptured = json?.lastcaptured || json?.LastCaptured || '';
+          if (camName) {
+            this.cachedModel = String(camName);
+            return { connected: true, model: this.cachedModel, lastCaptured };
+          }
+        }
       }
+    } catch {
+      // session.json may not exist or return non-JSON on some digiCamControl builds
+    }
 
-      const camRes = await fetch(`${WEBSERVER_URL}/?cmd=GetCommand&param1=camera`, {
+    try {
+      const camRes = await fetch(`${WEBSERVER_URL}/?slc=get&param1=camera`, {
         signal: AbortSignal.timeout(1500),
       }).catch(() => null);
       if (camRes?.ok) {
