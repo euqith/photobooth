@@ -155,12 +155,21 @@ export class WindowsDigicamProvider implements ICameraProvider {
 
   private async hideWindowIfVisible(): Promise<void> {
     if (process.platform !== 'win32') return;
-    const ps =
-      `$sig = '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);'; ` +
-      `$t = Add-Type -MemberDefinition $sig -Name WinShow -Namespace W32 -PassThru; ` +
-      `Get-Process -Name CameraControl -ErrorAction SilentlyContinue | ForEach-Object { if ($_.MainWindowHandle -ne 0) { $t::ShowWindow($_.MainWindowHandle, 0) | Out-Null } }`;
+    // Hide BOTH CameraControl main window and any secondary LiveView windows using Win32 EnumWindows + ShowWindow(SW_HIDE)
+    const ps = [
+      `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class W32Hide {`,
+      `  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);`,
+      `  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);`,
+      `  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);`,
+      `  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);`,
+      `  public static void HidePid(uint targetPid) {`,
+      `    EnumWindows((hWnd, lp) => { uint p; GetWindowThreadProcessId(hWnd, out p); if (p == targetPid) ShowWindow(hWnd, 0); return true; }, IntPtr.Zero);`,
+      `  }`,
+      `}' -ErrorAction SilentlyContinue;`,
+      `Get-Process -Name CameraControl -ErrorAction SilentlyContinue | ForEach-Object { [W32Hide]::HidePid([uint32]$_.Id) }`,
+    ].join(' ');
     await execAsync(`powershell -NoProfile -WindowStyle Hidden -Command "${ps.replace(/"/g, '\\"')}"`, {
-      timeout: 3000,
+      timeout: 3500,
     }).catch(() => {});
   }
 
@@ -176,14 +185,15 @@ export class WindowsDigicamProvider implements ICameraProvider {
         '-WindowStyle',
         'Hidden',
         '-Command',
-        `Start-Process -FilePath '${escapedExe}' -WorkingDirectory '${escapedDir}' -WindowStyle Minimized`,
+        `Start-Process -FilePath '${escapedExe}' -WorkingDirectory '${escapedDir}' -WindowStyle Hidden`,
       ],
       { detached: true, stdio: 'ignore', windowsHide: true }
     );
     child.unref();
-    // Hide digiCamControl WPF window completely once it initializes
-    setTimeout(() => { void this.hideWindowIfVisible(); }, 2500);
-    setTimeout(() => { void this.hideWindowIfVisible(); }, 5500);
+    // Repeatedly hide CameraControl windows during startup so no window or taskbar button stays visible
+    for (const delay of [1500, 3500, 6500, 10000]) {
+      setTimeout(() => { void this.hideWindowIfVisible(); }, delay);
+    }
   }
 
   private async ensureWebserverRunning(): Promise<boolean> {
@@ -347,6 +357,9 @@ export class WindowsDigicamProvider implements ICameraProvider {
     await fetch(`${WEBSERVER_URL}/?CMD=LiveViewWnd_Show`, {
       signal: AbortSignal.timeout(3000),
     }).catch(() => {});
+    // Hide digiCamControl's LiveViewWnd popup so it stays completely headless behind PhotoEZ
+    setTimeout(() => { void this.hideWindowIfVisible(); }, 400);
+    setTimeout(() => { void this.hideWindowIfVisible(); }, 1200);
 
     // Poll /liveview.jpg at ~20fps without overlapping requests
     this.evfTimer = setInterval(async () => {
@@ -454,15 +467,21 @@ export class WindowsDigicamProvider implements ICameraProvider {
         for (const picDir of this.getDigicamPicturesDirs()) {
           const found = this.findNewestJpgInDir(picDir, captureStartMs);
           if (found) {
-            // Brief settle check so file write from camera USB transfer is 100% finished
-            await new Promise((r) => setTimeout(r, 150));
-            fs.copyFileSync(found.filePath, targetPath);
-            return {
-              filePath: targetPath,
-              width: 0,
-              height: 0,
-              captureTimeMs: Date.now() - start,
-            };
+            // Verify file size has stabilized (download from camera USB is 100% finished) before copying
+            const size1 = fs.statSync(found.filePath).size;
+            await new Promise((r) => setTimeout(r, 200));
+            const size2 = fs.existsSync(found.filePath) ? fs.statSync(found.filePath).size : 0;
+            if (size2 > 30_000 && size1 === size2) {
+              fs.copyFileSync(found.filePath, targetPath);
+              if (fs.existsSync(targetPath) && fs.statSync(targetPath).size > 30_000) {
+                return {
+                  filePath: targetPath,
+                  width: 0,
+                  height: 0,
+                  captureTimeMs: Date.now() - start,
+                };
+              }
+            }
           }
         }
 
@@ -545,5 +564,6 @@ export class WindowsDigicamProvider implements ICameraProvider {
 
   async dispose(): Promise<void> {
     await this.stopLiveView();
+    await this.killExistingProcess();
   }
 }

@@ -88,9 +88,10 @@ export class TemplateCompositor {
     }
 
     // Step 3: Layer transparent template PNG on TOP of the cropped photos
-    // This guarantees non-rectangular frames, oval masks, and stickers overlap user photos cleanly!
+    // Read via fs.readFileSync into a Buffer so native C++ sharp (libvips) never fails on app.asar paths
+    const templateBuffer = fs.readFileSync(templateImagePath);
     compositeOps.push({
-      input: templateImagePath,
+      input: templateBuffer,
       left: 0,
       top: 0,
     });

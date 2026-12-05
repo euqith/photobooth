@@ -37,6 +37,13 @@ export function getSessionsDir(): string {
 }
 
 export function getBundledPublicDir(): string {
+  // In packaged Electron, prefer unpacked resources/public outside app.asar so native C++ modules (sharp) can read files directly
+  if (isPackagedRuntime() && process.resourcesPath) {
+    const unpackedPublic = path.join(process.resourcesPath, 'public');
+    if (fs.existsSync(unpackedPublic)) {
+      return unpackedPublic;
+    }
+  }
   return path.resolve(__dirname, '../../../public');
 }
 

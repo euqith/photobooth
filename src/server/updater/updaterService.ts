@@ -395,23 +395,27 @@ export class UpdaterService {
 
     setTimeout(async () => {
       try {
+        let launchErr = '';
         if (this.openInstallerHandler) {
-          const errMsg = await this.openInstallerHandler(installerPath);
-          if (errMsg) {
-            console.error('[Updater] shell.openPath error:', errMsg);
+          launchErr = await this.openInstallerHandler(installerPath);
+          if (launchErr) {
+            console.error('[Updater] shell.openPath error:', launchErr);
           }
-        } else if (process.platform === 'win32') {
-          const child = spawn('explorer.exe', [installerPath], {
-            detached: true,
-            stdio: 'ignore',
-          });
-          child.unref();
-        } else if (process.platform === 'darwin') {
-          const child = spawn('open', [installerPath], { detached: true, stdio: 'ignore' });
-          child.unref();
-        } else {
-          const child = spawn('xdg-open', [installerPath], { detached: true, stdio: 'ignore' });
-          child.unref();
+        }
+        if (!this.openInstallerHandler || launchErr) {
+          if (process.platform === 'win32') {
+            const child = spawn('explorer.exe', [installerPath], {
+              detached: true,
+              stdio: 'ignore',
+            });
+            child.unref();
+          } else if (process.platform === 'darwin') {
+            const child = spawn('open', [installerPath], { detached: true, stdio: 'ignore' });
+            child.unref();
+          } else {
+            const child = spawn('xdg-open', [installerPath], { detached: true, stdio: 'ignore' });
+            child.unref();
+          }
         }
       } catch (err: any) {
         console.error('[Updater] Failed to launch installer:', err);
@@ -423,7 +427,7 @@ export class UpdaterService {
         } else {
           process.exit(0);
         }
-      }, 600);
+      }, 1200);
     }, 250);
 
     return this.getState();

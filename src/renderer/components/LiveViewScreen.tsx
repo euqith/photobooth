@@ -59,16 +59,42 @@ export const LiveViewScreen: React.FC<LiveViewScreenProps> = ({
   }, [countdown]);
 
   return (
-    <div className="relative w-full h-full bg-black flex items-center justify-center overflow-hidden select-none">
-      {/* 3:2 Aspect Ratio Camera Sensor Container (Zero Zoom, Native Full Frame View) */}
-      <div className="relative aspect-[3/2] h-full max-w-full flex items-center justify-center overflow-hidden">
-        {/* Live View Canvas (Un-mirrored, 1:1 match with actual captured photo) */}
+    <div
+      className="relative w-full h-full flex items-center justify-center overflow-hidden select-none p-6 sm:p-10"
+      style={{
+        background:
+          'radial-gradient(ellipse at center, #18181f 0%, #09090d 65%, #030305 100%)',
+      }}
+    >
+      {/* Elegantly framed 3:2 Live View stage (prevents harsh 100vw/100vh stretch on USB 2.0 MJPEG feed) */}
+      <div className="relative aspect-[3/2] max-h-[82vh] max-w-[84vw] w-full flex items-center justify-center overflow-hidden rounded-3xl border border-white/15 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-pink-500/20">
+        {/* Live View Canvas with subtle blur + contrast to disguise MJPEG pixelation */}
         <canvas
           ref={canvasRef}
           id="liveview-canvas"
-          width={1056}
-          height={704}
+          width={1620}
+          height={1080}
           className="w-full h-full object-contain"
+          style={{ filter: 'blur(0.45px) contrast(1.06) saturate(1.05)' }}
+        />
+
+        {/* Subtle scanline texture overlay to soften low-res USB feed */}
+        <div
+          className="absolute inset-0 pointer-events-none z-10"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(to bottom, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 1px, transparent 1px, transparent 3px)',
+            opacity: 0.4,
+          }}
+        />
+
+        {/* Vignette overlay to darken corners and focus attention on subject */}
+        <div
+          className="absolute inset-0 pointer-events-none z-10"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, transparent 56%, rgba(0,0,0,0.58) 100%)',
+          }}
         />
 
         {/* Dynamic Camera Slot Framing Guide Overlay matching exact mathematical crop of the slot */}
@@ -78,7 +104,7 @@ export const LiveViewScreen: React.FC<LiveViewScreenProps> = ({
             height: slotRatio > 1.5 ? `${(1.5 / slotRatio) * 100}%` : '100%',
             boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.35)', // Dim only the slight cropped-out borders
           }}
-          className="absolute inset-auto border-3 border-dashed border-pink-400 rounded-2xl pointer-events-none transition-all duration-300 flex items-center justify-center"
+          className="absolute inset-auto z-20 border-3 border-dashed border-pink-400 rounded-2xl pointer-events-none transition-all duration-300 flex items-center justify-center"
         >
           {/* Corner Markers */}
           <div className="absolute -top-1 -left-1 w-6 h-6 border-t-3 border-l-3 border-pink-500 rounded-tl-xl shadow-md" />

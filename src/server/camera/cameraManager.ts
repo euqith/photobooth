@@ -148,4 +148,10 @@ export class CameraManager {
     this.clearEvfTimeout();
     await this.provider.resetConnection();
   }
+
+  public async dispose(): Promise<void> {
+    this.isBusy = false;
+    this.clearEvfTimeout();
+    await this.provider.dispose();
+  }
 }

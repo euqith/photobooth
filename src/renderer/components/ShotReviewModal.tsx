@@ -71,8 +71,14 @@ export const ShotReviewModal: React.FC<ShotReviewModalProps> = ({
     onRetake();
   };
 
-  // Transform local path to URL
-  const photoUrl = photoPath ? `/output/sessions/${photoPath.split('/sessions/')[1]}` : '';
+  // Transform local path (Windows "\" or POSIX "/") to /output/sessions/... URL with cache buster
+  const photoUrl = (() => {
+    if (!photoPath) return '';
+    const normalized = photoPath.replace(/\\/g, '/');
+    const idx = normalized.lastIndexOf('/sessions/');
+    const rel = idx >= 0 ? normalized.slice(idx + '/sessions/'.length) : normalized.replace(/^\/+/, '');
+    return `/output/sessions/${rel}?r=${retakeCount}&p=${currentPose}`;
+  })();
 
   return (
     <div className="relative w-full h-full bg-black/90 backdrop-blur-xl flex flex-col items-center justify-between p-8 z-40">

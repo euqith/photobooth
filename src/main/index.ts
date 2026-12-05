@@ -36,12 +36,19 @@ if (!gotTheLock) {
 async function createWindow() {
   const updater = UpdaterService.getInstance();
   updater.setCurrentVersion(app.getVersion());
-  updater.setOpenInstallerHandler((filePath) => shell.openPath(filePath));
+  updater.setOpenInstallerHandler(async (filePath) => {
+    // 1. Kill headless digiCamControl & close Express server BEFORE launching installer so no files are locked
+    await stopServer().catch(() => {});
+    // 2. Exit fullscreen & hide kiosk window so Windows UAC prompt is never buried behind fullscreen
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setFullScreen(false);
+      mainWindow.hide();
+    }
+    return shell.openPath(filePath);
+  });
   updater.setBeforeInstallQuitHandler(() => {
-    void stopServer().finally(() => {
-      app.releaseSingleInstanceLock();
-      app.exit(0);
-    });
+    app.releaseSingleInstanceLock();
+    app.exit(0);
   });
 
   // Start embedded Express + Socket.io server (automatically picks next port if 4000 is busy)

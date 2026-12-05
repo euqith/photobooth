@@ -1029,7 +1029,7 @@ export function startServer(port: number = Number(PORT)): Promise<number> {
 
 export async function stopServer(): Promise<void> {
   try {
-    await cameraManager.stopLiveView();
+    await cameraManager.dispose();
   } catch {
     // ignore
   }

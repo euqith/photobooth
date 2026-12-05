@@ -1,6 +1,6 @@
 {
   "name": "photobooth",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "",
   "main": "dist/main/index.js",
   "scripts": {
@@ -37,6 +37,12 @@
       "node_modules/sharp/**/*",
       "node_modules/@img/**/*",
       "node_modules/ffmpeg-static/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "public/templates",
+        "to": "public/templates"
+      }
     ],
     "win": {
       "icon": "build/icon.png",
