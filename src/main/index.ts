@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol, net, Menu, screen, shell } from 'electron';
+import { app, BrowserWindow, protocol, net, Menu, screen, shell, session } from 'electron';
 import path from 'path';
 
 // Must be set before importing ../server/index so top-level managers use writable userData & Cloud API
@@ -142,6 +142,15 @@ async function createWindow() {
 
 // Register custom media:// protocol to safely stream local captured files without CSP errors
 app.whenReady().then(() => {
+  // Auto-grant camera/media permissions for HDMI Capture Card (WebRTC getUserMedia) in kiosk mode
+  const allowedPermissions = new Set(['media', 'mediaKeySystem', 'display-capture', 'fullscreen']);
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(allowedPermissions.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return allowedPermissions.has(permission);
+  });
+
   protocol.handle('media', (request) => {
     const filePath = request.url.replace('media://', '');
     return net.fetch(`file://${path.resolve(filePath)}`);

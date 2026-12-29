@@ -10,15 +10,14 @@ const execAsync = promisify(exec);
 const WEBSERVER_URL = 'http://127.0.0.1:5513';
 
 /**
- * WindowsDigicamProvider
- * Controls Canon EOS 6D, 70D, and other DSLR cameras on Windows via bundled digiCamControl
- * (Webserver API on port 5513 with CameraControlCmd.exe fallback).
+ * WindowsDigicamProvider (Hybrid Camera Mode)
+ * Strictly headless USB controller via digiCamControl (port 5513) ONLY for camera detection,
+ * shutter capture, and full-res photo download.
+ * USB Live View (LiveViewWnd_Show / liveview.jpg) is intentionally disabled because it conflicts
+ * with and kills the Canon EOS 6D/70D HDMI output used by the 1080p HDMI capture card.
  */
 export class WindowsDigicamProvider implements ICameraProvider {
   readonly name = 'edsdk' as const;
-  private isEvfActive = false;
-  private evfTimer: NodeJS.Timeout | null = null;
-  private isFetchingFrame = false;
   private ensurePromise: Promise<boolean> | null = null;
   private lastRestartAttemptAt = 0;
   private cachedModel = 'Canon DSLR (Windows)';
@@ -316,8 +315,8 @@ export class WindowsDigicamProvider implements ICameraProvider {
       if (info.connected) {
         return {
           connected: true,
-          model: `${info.model} (digiCamControl)`,
-          isLiveViewActive: this.isEvfActive,
+          model: `${info.model} (USB Shutter + HDMI Live View)`,
+          isLiveViewActive: false,
           temperatureSafe: true,
         };
       }
@@ -344,41 +343,14 @@ export class WindowsDigicamProvider implements ICameraProvider {
     };
   }
 
-  async startLiveView(onFrame: (jpegBuffer: Buffer) => void): Promise<void> {
-    if (this.isEvfActive) return;
-    const up = await this.ensureWebserverRunning();
-    if (!up) {
-      throw new Error('digiCamControl webserver tidak aktif.');
-    }
-
-    this.isEvfActive = true;
-    await fetch(`${WEBSERVER_URL}/?CMD=LiveViewWnd_Show`, {
-      signal: AbortSignal.timeout(3000),
-    }).catch(() => {});
-    // Hide digiCamControl's LiveViewWnd popup so it stays completely headless behind PhotoEZ
-    setTimeout(() => { void this.hideWindowIfVisible(); }, 400);
-    setTimeout(() => { void this.hideWindowIfVisible(); }, 1200);
-
-    // Poll /liveview.jpg at ~20fps without overlapping requests
-    this.evfTimer = setInterval(async () => {
-      if (!this.isEvfActive || this.isFetchingFrame) return;
-      this.isFetchingFrame = true;
-      try {
-        const res = await fetch(`${WEBSERVER_URL}/liveview.jpg?t=${Date.now()}`, {
-          signal: AbortSignal.timeout(1200),
-        });
-        if (res.ok) {
-          const arr = await res.arrayBuffer();
-          if (arr.byteLength > 500) {
-            onFrame(Buffer.from(arr));
-          }
-        }
-      } catch {
-        // ignore transient frame error
-      } finally {
-        this.isFetchingFrame = false;
-      }
-    }, 50);
+  /**
+   * Hybrid Mode: Live View is handled strictly by the 1080p HDMI Capture Card (WebRTC).
+   * Do NOT send LiveViewWnd_Show or poll /liveview.jpg over USB, as Canon EOS cameras disable
+   * their HDMI output whenever USB Live View is activated.
+   */
+  async startLiveView(_onFrame: (jpegBuffer: Buffer) => void): Promise<void> {
+    // Ensure headless digiCamControl webserver is ready in background for upcoming capturePhoto()
+    void this.ensureWebserverRunning();
   }
 
   private findNewestJpgInDir(rootDir: string, minMtimeMs: number): { filePath: string; mtimeMs: number; size: number } | null {
@@ -426,16 +398,8 @@ export class WindowsDigicamProvider implements ICameraProvider {
   }
 
   async stopLiveView(): Promise<void> {
-    this.isEvfActive = false;
-    if (this.evfTimer) {
-      clearInterval(this.evfTimer);
-      this.evfTimer = null;
-    }
-    this.isFetchingFrame = false;
-    // Fire-and-forget LiveViewWnd_Hide so capturePhoto isn't delayed by 1.5s
-    void fetch(`${WEBSERVER_URL}/?CMD=LiveViewWnd_Hide`, {
-      signal: AbortSignal.timeout(800),
-    }).catch(() => {});
+    // No-op in Hybrid Mode: HDMI Live View is managed by the renderer's capture card stream.
+    // Never send LiveViewWnd_Hide over USB so HDMI output remains uninterrupted.
   }
 
   async capturePhoto(targetPath: string, onShutterCue?: () => void): Promise<CaptureResult> {
