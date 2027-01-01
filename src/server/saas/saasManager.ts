@@ -962,6 +962,29 @@ export class SaasManager {
   }> {
     await this.ready();
     const fingerprint = this.getMachineFingerprint();
+
+    if (process.env.DEMO_MODE === 'true') {
+      return {
+        paired: true,
+        allowed: true,
+        gracePeriodActive: false,
+        graceRemainingHours: 0,
+        license: {
+          licenseKey: 'PEZ-DEMO-LOCAL-DEV',
+          machineFingerprint: fingerprint,
+          token: '',
+          status: 'ACTIVE',
+          expiresAt: null,
+          lastVerifiedAt: Date.now(),
+          userId: 'usr_demo_tenant',
+          userName: 'Demo Developer',
+          businessName: 'PhotoEZ Local Demo',
+          planName: 'Development Demo Mode',
+        },
+        machineFingerprint: fingerprint,
+      };
+    }
+
     const local = this.readLocalLicenseFile();
 
     if (!local) {

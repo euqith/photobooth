@@ -56,7 +56,15 @@ if (fs.existsSync(distRendererDir)) {
 }
 app.use('/templates', express.static(writableTemplatesDir));
 app.use(express.static(publicDir));
-app.use('/output', express.static(outputDir));
+app.use('/output', express.static(outputDir, {
+  etag: false,
+  lastModified: false,
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  },
+}));
 
 // Helper: Get local IP for Wi-Fi Hotspot sharing
 function getLocalIp(): string {
@@ -897,7 +905,11 @@ io.on('connection', (socket) => {
   });
 
   socket.on('session:applyFilter', async (filter) => {
-    await sessionManager.applyFilter(filter);
+    try {
+      await sessionManager.applyFilter(filter);
+    } catch (err) {
+      console.error('[Socket] session:applyFilter error:', err);
+    }
   });
 
   socket.on('session:print', async (data: { copies: number }) => {

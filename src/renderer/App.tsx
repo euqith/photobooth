@@ -432,6 +432,7 @@ export const App: React.FC = () => {
           sessionId={session.id}
           templateId={session.templateId}
           activeFilter={session.filter}
+          printVersion={session.printVersion || 1}
           onApplyFilter={applyFilter}
           onPrint={printCollage}
           onDone={endSession}

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Printer, QrCode, Sparkles, Check, Home, Plus, Minus, Clock, Lock, Delete, X } from 'lucide-react';
+import { Printer, QrCode, Sparkles, Check, Home, Plus, Minus, Clock, Lock, Delete, X, Loader2 } from 'lucide-react';
 import { ColorFilter } from '../../shared/types';
 
 interface ResultShareScreenProps {
   sessionId: string;
   templateId: string;
   activeFilter: ColorFilter;
+  printVersion: number;
   onApplyFilter: (filter: ColorFilter) => void;
   onPrint: (copies: number) => void;
   onDone: () => void;
@@ -15,6 +16,7 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
   sessionId,
   templateId,
   activeFilter,
+  printVersion,
   onApplyFilter,
   onPrint,
   onDone,
@@ -24,6 +26,11 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
   const [printSuccess, setPrintSuccess] = useState(false);
   const [qrCodeDataUri, setQrCodeDataUri] = useState<string | null>(null);
   const [qrUrl, setQrUrl] = useState<string>('');
+  const [selectedFilter, setSelectedFilter] = useState<ColorFilter>(activeFilter);
+  const [isApplyingFilter, setIsApplyingFilter] = useState(false);
+  const [displayedImageUrl, setDisplayedImageUrl] = useState<string>(
+    `/output/sessions/${sessionId}/print_4x6_2up.jpg?v=${printVersion}`
+  );
   // Timer 2 menit (120 detik) baru berjalan setelah tombol Print ditekan
   const [autoDoneSeconds, setAutoDoneSeconds] = useState<number | null>(null);
   const [adminPin, setAdminPin] = useState<string>('1234');
@@ -141,7 +148,47 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
           .padStart(2, '0')}:${(autoDoneSeconds % 60).toString().padStart(2, '0')}`
       : null;
 
-  const printImageUrl = `/output/sessions/${sessionId}/print_4x6_2up.jpg?t=${Date.now()}`;
+  const selectedFilterRef = useRef<ColorFilter>(selectedFilter);
+  useEffect(() => {
+    selectedFilterRef.current = selectedFilter;
+  }, [selectedFilter]);
+
+  // Preload updated collage image whenever server bumps printVersion so preview swaps smoothly with zero flicker
+  useEffect(() => {
+    const nextUrl = `/output/sessions/${sessionId}/print_4x6_2up.jpg?v=${printVersion}&f=${activeFilter}`;
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      setDisplayedImageUrl(nextUrl);
+      if (activeFilter === selectedFilterRef.current) {
+        setIsApplyingFilter(false);
+      }
+    };
+    img.onerror = () => {
+      if (cancelled) return;
+      setDisplayedImageUrl(nextUrl);
+      setIsApplyingFilter(false);
+    };
+    img.src = nextUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, printVersion, activeFilter]);
+
+  // Safety fallback: clear spinner if server filter state syncs
+  useEffect(() => {
+    if (!isApplyingFilter) {
+      setSelectedFilter(activeFilter);
+    }
+  }, [activeFilter, isApplyingFilter]);
+
+  const handleSelectFilter = (filterId: ColorFilter) => {
+    if (filterId === selectedFilter && !isApplyingFilter) return;
+    setSelectedFilter(filterId);
+    setIsApplyingFilter(true);
+    onApplyFilter(filterId);
+  };
 
   const filters: { id: ColorFilter; label: string }[] = [
     { id: 'original', label: 'Original' },
@@ -184,30 +231,46 @@ export const ResultShareScreen: React.FC<ResultShareScreenProps> = ({
       <div className="flex-1 grid grid-cols-12 gap-8 py-6 overflow-hidden">
         {/* Left: Collage Image Preview (7 cols) */}
         <div className="col-span-7 bg-gray-900 border border-gray-800 rounded-3xl p-6 flex flex-col items-center justify-between shadow-2xl">
-          <div className="w-full flex justify-center flex-1 max-h-[62vh]">
+          <div className="relative w-full flex justify-center items-center flex-1 max-h-[62vh]">
             <img
-              src={printImageUrl}
+              src={displayedImageUrl}
               alt="Final Collage"
-              className="h-full max-w-full object-contain rounded-2xl shadow-2xl border-2 border-gray-700"
+              className={`h-full max-w-full object-contain rounded-2xl shadow-2xl border-2 border-gray-700 transition-opacity duration-150 ${
+                isApplyingFilter ? 'opacity-80' : 'opacity-100'
+              }`}
             />
+            {isApplyingFilter && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="px-4 py-2 rounded-full bg-black/80 border border-pink-500/50 text-white text-xs font-bold flex items-center gap-2 shadow-xl backdrop-blur-md">
+                  <Loader2 className="w-4 h-4 text-pink-400 animate-spin" />
+                  <span>Menerapkan filter...</span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Color Filter Selector Bar */}
           <div className="flex items-center gap-3 pt-4">
             <span className="text-xs font-bold uppercase tracking-wider text-gray-400 mr-2">Filter:</span>
-            {filters.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => onApplyFilter(f.id)}
-                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                  activeFilter === f.id
-                    ? 'bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-lg shadow-pink-500/25'
-                    : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+            {filters.map((f) => {
+              const isSelected = selectedFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  onClick={() => handleSelectFilter(f.id)}
+                  className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-2 ${
+                    isSelected
+                      ? 'bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-lg shadow-pink-500/25'
+                      : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                  }`}
+                >
+                  {isSelected && isApplyingFilter && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>{f.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

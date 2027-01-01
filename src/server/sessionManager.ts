@@ -24,6 +24,8 @@ export class SessionManager {
 
   private sessionsDir = getSessionsDir();
   private isStartingSession = false;
+  private isApplyingFilter = false;
+  private queuedFilter: ColorFilter | null = null;
 
   constructor(io: SocketIOServer) {
     this.io = io;
@@ -456,6 +458,7 @@ export class SessionManager {
       this.currentSession.singleStripPath = composite.singleStripPath;
       this.currentSession.singleStripLeftPath = composite.singleStripLeftPath;
       this.currentSession.singleStripRightPath = composite.singleStripRightPath;
+      this.currentSession.printVersion = 1;
       this.currentSession.boomerangMp4Path = boomerang.mp4Path;
       this.currentSession.boomerangGifPath = boomerang.gifPath;
 
@@ -493,22 +496,48 @@ export class SessionManager {
   public async applyFilter(filter: ColorFilter): Promise<void> {
     if (!this.currentSession || !this.currentSession.printPath) return;
 
-    this.currentSession.filter = filter;
-    const sessionDir = path.join(this.sessionsDir, this.currentSession.id);
-    const printOutputPath = path.join(sessionDir, 'print_4x6_2up.jpg');
+    // Coalesce rapid clicks (latest-wins) so concurrent compositing never races on print_4x6_2up.jpg
+    if (this.isApplyingFilter) {
+      this.queuedFilter = filter;
+      return;
+    }
 
-    const composite = await TemplateCompositor.compositePhotos(
-      this.currentSession.templateId,
-      this.currentSession.capturedPhotos,
-      printOutputPath,
-      filter
-    );
+    this.isApplyingFilter = true;
+    let targetFilter: ColorFilter | null = filter;
 
-    this.currentSession.printPath = composite.printPath;
-    this.currentSession.singleStripPath = composite.singleStripPath;
-    this.currentSession.singleStripLeftPath = composite.singleStripLeftPath;
-    this.currentSession.singleStripRightPath = composite.singleStripRightPath;
-    this.broadcastState();
+    try {
+      while (targetFilter && this.currentSession && this.currentSession.printPath) {
+        const currentFilter = targetFilter;
+        this.queuedFilter = null;
+        this.currentSession.filter = currentFilter;
+
+        const sessionDir = path.join(this.sessionsDir, this.currentSession.id);
+        const printOutputPath = path.join(sessionDir, 'print_4x6_2up.jpg');
+
+        const composite = await TemplateCompositor.compositePhotos(
+          this.currentSession.templateId,
+          this.currentSession.capturedPhotos,
+          printOutputPath,
+          currentFilter
+        );
+
+        if (!this.currentSession) break;
+        this.currentSession.printPath = composite.printPath;
+        this.currentSession.singleStripPath = composite.singleStripPath;
+        this.currentSession.singleStripLeftPath = composite.singleStripLeftPath;
+        this.currentSession.singleStripRightPath = composite.singleStripRightPath;
+        this.currentSession.printVersion = (this.currentSession.printVersion || 1) + 1;
+        this.broadcastState();
+
+        targetFilter = this.queuedFilter;
+      }
+    } catch (err) {
+      console.error('[SessionManager] Failed to apply filter:', err);
+      this.broadcastState();
+    } finally {
+      this.isApplyingFilter = false;
+      this.queuedFilter = null;
+    }
   }
 
   public async printCollage(copies = 1): Promise<{ success: boolean; message: string }> {

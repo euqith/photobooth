@@ -78,6 +78,7 @@ export interface PhotoSession {
   capturedPhotos: string[]; // absolute paths to raw high-res JPEGs
   retakeCountForCurrentPose: number;
   filter: ColorFilter;
+  printVersion?: number;
   printPath?: string;
   singleStripPath?: string;
   singleStripLeftPath?: string;

@@ -1,6 +1,6 @@
 {
   "name": "photobooth",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "",
   "main": "dist/main/index.js",
   "scripts": {
@@ -9,6 +9,7 @@
     "build:renderer": "vite build",
     "build:cloud-renderer": "cross-env VITE_APP_MODE=cloud vite build",
     "build:main": "tsc -p tsconfig.server.json",
+    "build:wpd-bridge": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe /nologo /optimize+ /platform:anycpu /out:bin/canon-wpd-bridge.exe native/canon-wpd-bridge.cs",
     "build:cloud": "npm run build:cloud-renderer && npm run build:main",
     "start": "cross-env CLOUD_MODE=true node dist/cloud/server.js",
     "start:cloud": "cross-env CLOUD_MODE=true node dist/cloud/server.js",
@@ -31,9 +32,11 @@
       "dist/**/*",
       "public/**/*",
       "template/**/*",
+      "bin/canon-wpd-bridge.exe",
       "package.json"
     ],
     "asarUnpack": [
+      "bin/canon-wpd-bridge.exe",
       "node_modules/sharp/**/*",
       "node_modules/@img/**/*",
       "node_modules/ffmpeg-static/**/*"

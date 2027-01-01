@@ -2,6 +2,7 @@ import { ICameraProvider, CameraHealth, CaptureResult } from './types';
 import { MockCameraProvider } from './mockProvider';
 import { MacGphotoProvider } from './macGphotoProvider';
 import { WindowsDigicamProvider } from './windowsDigicamProvider';
+import { WindowsNativeCanonProvider } from './windowsNativeCanonProvider';
 
 /**
  * CameraManager
@@ -25,8 +26,12 @@ export class CameraManager {
       // macOS Apple Silicon dev/test
       this.provider = new MacGphotoProvider();
     } else if (process.platform === 'win32') {
-      // Windows production: digiCamControl (supports Canon 6D, 70D, etc.)
-      this.provider = new WindowsDigicamProvider();
+      // Windows default: Native WPD/PTP Canon bridge (zero external apps required).
+      // Set CAMERA_PROVIDER=digicam in .env to use legacy digiCamControl instead.
+      this.provider =
+        forced === 'digicam'
+          ? new WindowsDigicamProvider()
+          : new WindowsNativeCanonProvider();
     } else {
       this.provider = new MockCameraProvider();
     }
@@ -53,7 +58,10 @@ export class CameraManager {
       if (targetName === 'mock') {
         this.provider = new MockCameraProvider();
       } else if (targetName === 'edsdk') {
-        this.provider = new WindowsDigicamProvider();
+        this.provider =
+          process.env.CAMERA_PROVIDER === 'digicam'
+            ? new WindowsDigicamProvider()
+            : new WindowsNativeCanonProvider();
       } else {
         this.provider = new MacGphotoProvider();
       }
